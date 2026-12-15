@@ -10,7 +10,7 @@ const VID = 'a'.repeat(32);
 function pagina(antes = {}) {
   const guarda = new Map(Object.entries(antes.localStorage || {}));
   const pedidos = [], leituras = [], ouvintes = {};
-  const link = { tagName: 'A', textContent: 'Comprar', href: 'https://pay.kiwify.com.br/x?sck=' + (antes.sck || ''),
+  const link = { tagName: 'A', textContent: 'Comprar', href: antes.href || 'https://pay.kiwify.com.br/x?sck=' + (antes.sck || ''),
     classList: { contains: () => false }, hasAttribute: () => false,
     getAttribute() { return this.href; }, closest() { return this; } };
   const document = {
@@ -153,6 +153,29 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
   obs[0].f([{ isIntersecting: true, target: { getAttribute: () => 'faq' } }]);
   await espera();
   assert.deepStrictEqual(nomes(p), ['PageView', 'Secao', 'consentimento:false']);
+
+  // Link de pagamento da Stripe: client_reference_id so depois do aceite, e sai na retirada
+  const STRIPE = 'https://buy.stripe.com/test_abc?prefilled_promo_code=X';
+  p = pagina({ href: STRIPE });
+  p.clicar();
+  assert.strictEqual(p.link.href, STRIPE);
+  p.sinal(true);
+  await espera();
+  assert.strictEqual(p.link.href, STRIPE + '&client_reference_id=trk_' + VID);
+  p.clicar();
+  assert.deepStrictEqual(nomes(p), ['PageView', 'CliqueCheckout']);
+  p.sinal(false);
+  assert.strictEqual(p.link.href, STRIPE);
+
+  // client_reference_id ou sck que outro pos nao e trocado nem apagado
+  for (const href of ['https://buy.stripe.com/x?client_reference_id=parceiro7', 'https://pay.kiwify.com.br/x?sck=parceiro7']) {
+    p = pagina({ href, window: { trkConsent: true } });
+    await espera();
+    p.clicar();
+    assert.strictEqual(p.link.href, href);
+    p.sinal(false);
+    assert.strictEqual(p.link.href, href);
+  }
 
   console.log('consentimento.js: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -65,12 +65,18 @@ export TRACK_GA4_CHAVE_PUBLICA="$(cygpath -w "$DADOS/ga4-publica.pem" 2>/dev/nul
 # shellcheck disable=SC2086
 "$PHP" $PHP_FLAGS -S "127.0.0.1:$PORTA_GA4" "$RAIZ/tests/ga4-falsa.php" >"$DADOS/ga4-falsa.log" 2>&1 &
 GA4_FALSA=$!
+# API da Stripe falsa (tests/stripe-falsa.php): o painel nunca fala com a Stripe de verdade
+PORTA_STRIPE=$((PORTA + 6))
+export TRACK_STRIPE_API="http://127.0.0.1:$PORTA_STRIPE"
+# shellcheck disable=SC2086
+"$PHP" $PHP_FLAGS -S "127.0.0.1:$PORTA_STRIPE" "$RAIZ/tests/stripe-falsa.php" >"$DADOS/stripe-falsa.log" 2>&1 &
+STRIPE_FALSA=$!
 # shellcheck disable=SC2086
 # Avisos do PHP vao para um arquivo (e nao para a tela): o fim do teste confere que nao sobrou nenhum
 ERROS_PHP="$(cygpath -w "$DADOS/php-erros.log" 2>/dev/null || echo "$DADOS/php-erros.log")"
 "$PHP" $PHP_FLAGS -d display_errors=0 -d log_errors=1 -d error_reporting=-1 -d "error_log=$ERROS_PHP" -S "127.0.0.1:$PORTA" -t "$RAIZ" >"$DADOS/servidor.log" 2>&1 &
 SERVIDOR=$!
-trap 'kill $SERVIDOR $API_FALSA $META_FALSA $IG_FALSA $PUSH_FALSO $GA4_FALSA 2>/dev/null; rm -rf "$DADOS"' EXIT
+trap 'kill $SERVIDOR $API_FALSA $META_FALSA $IG_FALSA $PUSH_FALSO $GA4_FALSA $STRIPE_FALSA 2>/dev/null; rm -rf "$DADOS"' EXIT
 sleep 1
 
 echo "Instalação"
@@ -1998,6 +2004,181 @@ echo valor($db, "SELECT COUNT(*) FROM eventos WHERE pagina = \"/nav-sem-ip\" AND
 confere "$([ "$nv" = "1|1" ]; echo $?)" "com guardar_ip desligado, o evento e o visitante ficam sem IP ($nv)"
 # shellcheck disable=SC2086
 "$PHP" $PHP_FLAGS -r '$f = getenv("TRACK_DADOS") . "/config.php"; $c = require $f; unset($c["guardar_ip"]); file_put_contents($f, "<?php\nreturn " . var_export($c, true) . ";\n");'
+
+echo "Vendas da Stripe (webhook, moedas, negócios, leitura pela API)"
+WH_REAL="whsec_TesteContaReal000000"
+WH_TESTE="whsec_TesteContaSandbox000"
+tela_stripe() { curl -s -b "$JAR" "$URL/stripe-api.php"; }
+salvar_stripe() { # apelido modo whsec rk
+  curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=salvar" --data-urlencode "apelido=$1" --data-urlencode "modo=$2" \
+    --data-urlencode "whsec=$3" --data-urlencode "rk=$4" "$URL/stripe-api.php"
+}
+destino=$(curl -s -o /dev/null -w '%{redirect_url}' "$URL/stripe-api.php")
+confere "$(tem 'entrar.php' "$destino")" "tela da Stripe exige login"
+r=$(tela_stripe)
+csrf=$(grep -o 'name="csrf" value="[a-f0-9]*"' < <(printf '%s\n' "$r") | head -1 | grep -o '[a-f0-9]\{32\}')
+confere "$(tem 'Ligar uma conta da Stripe' "$r")" "tela da Stripe abre sem conta nenhuma"
+r=$(curl -s -b "$JAR" --data-urlencode "acao=salvar" --data-urlencode "apelido=brasil" --data-urlencode "modo=real" --data-urlencode "whsec=$WH_REAL" "$URL/stripe-api.php")
+confere "$(tem 'Sessão expirada' "$r")" "salvar conta sem CSRF é recusado"
+r=$(salvar_stripe brasil real "$WH_REAL" "sk_live_NaoPodeEntrar000000")
+confere "$(tem 'Essa é a chave secreta' "$r")" "chave secreta (sk_) é recusada"
+confere "$(! grep -q 'NaoPodeEntrar' "$DADOS/config.php"; echo $?)" "a chave secreta não foi gravada"
+r=$(salvar_stripe sandbox real "$WH_TESTE" "rk_test_Leitura0000000000")
+confere "$(tem 'A chave é do modo de teste' "$r")" "chave de teste em conta marcada como real é recusada"
+r=$(salvar_stripe sandbox teste "$WH_TESTE" "rk_test_SemFaturas00000000")
+confere "$(tem 'não tem permissão de leitura para invoices' "$r")" "chave sem uma das leituras é recusada, com o motivo"
+r=$(salvar_stripe brasil real "$WH_REAL" "")
+confere "$(tem 'Conta salva' "$r")" "conta real salva só com o segredo do webhook"
+r=$(salvar_stripe sandbox teste "$WH_TESTE" "rk_test_Leitura0000000000")
+confere "$(tem 'Conta salva' "$r")" "conta de teste salva, com a chave de leitura conferida"
+r=$(salvar_stripe sandbox real "" "rk_live_OutraChave0000000")
+confere "$(tem 'já existe no outro modo' "$r")" "a mesma conta não troca de teste para real"
+r=$(tela_stripe)
+confere "$([ "$(tem "$WH_REAL" "$r")" != "0" ] && [ "$(tem 'rk_test_Leitura0000000000' "$r")" != "0" ]; echo $?)" "segredo e chave não voltam para a tela"
+confere "$(tem 'stripe.php?conta=brasil' "$r")" "a tela mostra o endereço do webhook de cada conta"
+confere "$(tem 'data-integracao="stripe"><a href="stripe-api.php">' "$(curl -s -b "$JAR" "$URL/integracoes.php?aba=vendas")")" "Integrações > Vendas mostra a Stripe"
+confere "$(tem 'data-integracao="kiwify"><a href="kiwify-api.php">' "$(curl -s -b "$JAR" "$URL/integracoes.php?aba=vendas")")" "a Kiwify continua em Integrações > Vendas"
+sleep 3 # o opcache do servidor de teste confere o config.php a cada 2 s
+
+# enviar_stripe <conta> <segredo> <id> <tipo> <created> <livemode> <objeto JSON> [atraso em s]
+enviar_stripe() {
+  local corpo cab
+  corpo="{\"id\":\"$3\",\"type\":\"$4\",\"created\":$5,\"livemode\":$6,\"data\":{\"object\":$7}}"
+  # shellcheck disable=SC2086
+  cab=$("$PHP" $PHP_FLAGS -r '$t = time() - (int)$argv[3]; echo "t=$t,v1=" . hash_hmac("sha256", $t . "." . $argv[1], $argv[2]);' -- "$corpo" "$2" "${8:-0}")
+  curl -s -w ' %{http_code}' -H "Stripe-Signature: $cab" -H 'Content-Type: application/json' --data-binary "$corpo" "$URL/stripe.php?conta=$1"
+}
+sql() { # consulta no banco de teste
+  # shellcheck disable=SC2086
+  (cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $st = track_db()->query($argv[1]); echo implode(";", array_map(fn($l) => implode("|", $l), $st->fetchAll(PDO::FETCH_NUM)));' -- "$1")
+}
+AGORA=$(date +%s)
+sessao() { # id_cs pi valor moeda payment_status ref
+  printf '{"id":"%s","object":"checkout.session","mode":"payment","payment_intent":"%s","amount_total":%s,"currency":"%s","payment_status":"%s","client_reference_id":"%s","created":%s,"payment_method_types":["card"],"metadata":{"negocio":"ozati"},"customer_details":{"email":"comprador@exemplo.test","name":"Fulana Compradora","phone":"+5511999990000","tax_ids":[{"type":"br_cpf","value":"123.456.789-09"}]}}' "$1" "$2" "$3" "$4" "$5" "$6" "$AGORA"
+}
+r=$(curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"CliqueCheckout","url":"http://site.test/oferta/","utms":{"utm_source":"MetaAds","utm_campaign":"campanha-stripe|9988"}}' "$URL/coletar.php")
+VS=$(grep -o '"vid":"[a-f0-9]*"' < <(printf '%s\n' "$r") | cut -d'"' -f4)
+BR1=$(sessao cs_br1 pi_br1 9900 brl paid "trk_$VS")
+
+code=$(curl -s -o /dev/null -w '%{http_code}' --data '{"id":"evt_x"}' "$URL/stripe.php?conta=brasil")
+confere "$([ "$code" = "401" ]; echo $?)" "aviso sem assinatura é recusado ($code)"
+r=$(enviar_stripe brasil "$WH_TESTE" evt_a checkout.session.completed "$AGORA" true "$BR1")
+confere "$(tem ' 401$' "$r")" "assinatura com o segredo de outra conta é recusada"
+r=$(enviar_stripe brasil "$WH_REAL" evt_a checkout.session.completed "$AGORA" true "$BR1" 900)
+confere "$(tem ' 401$' "$r")" "assinatura certa, mas de 15 minutos atrás, é recusada"
+r=$(enviar_stripe naoexiste "$WH_REAL" evt_a checkout.session.completed "$AGORA" true "$BR1")
+confere "$(tem ' 401$' "$r")" "conta que não está no painel é recusada"
+confere "$([ "$(sql 'SELECT COUNT(*) FROM stripe_vendas')" = "0" ]; echo $?)" "nenhum aviso recusado gravou venda"
+
+r=$(enviar_stripe brasil "$WH_REAL" evt_a checkout.session.completed "$AGORA" true "$BR1")
+confere "$(tem '"ok":true} 200$' "$r")" "venda paga no cartão é aceita"
+nv=$(sql "SELECT status, valor, moeda, conta, negocio, fonte, visitante, utm_campaign FROM vendas WHERE pedido = 'stripe:brasil:pi_br1'")
+confere "$([ "$nv" = "paid|9900|BRL|brasil|ozati|stripe|$VS|campanha-stripe|9988" ]; echo $?)" "entra em Vendas com moeda, negócio, conta, visitante e a campanha do clique ($nv)"
+r=$(enviar_stripe brasil "$WH_REAL" evt_a checkout.session.completed "$AGORA" true "$BR1")
+confere "$(tem '"ignorado":"repetido"} 200$' "$r")" "o mesmo evento reenviado é ignorado"
+r=$(enviar_stripe brasil "$WH_REAL" evt_modo checkout.session.completed "$AGORA" false "$(sessao cs_m pi_modo 100 brl paid x)")
+confere "$(tem '"ignorado":"modo"} 200$' "$r")" "evento de teste no endereço da conta real não entra"
+r=$(enviar_stripe brasil "$WH_REAL" evt_outro customer.created "$AGORA" true '{"id":"cus_1","email":"comprador@exemplo.test"}')
+confere "$(tem '"ignorado":"evento"} 200$' "$r")" "evento fora da lista é ignorado"
+
+# Pix ou boleto: gerado nao conta; so conta pago
+enviar_stripe brasil "$WH_REAL" evt_p1 checkout.session.completed "$AGORA" true "$(sessao cs_pix1 pi_pix1 5000 brl unpaid x)" >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_pix1'")" = "waiting_payment" ]; echo $?)" "Pix gerado fica aguardando pagamento"
+enviar_stripe brasil "$WH_REAL" evt_p2 checkout.session.async_payment_succeeded "$AGORA" true "$(sessao cs_pix1 pi_pix1 5000 brl paid x)" >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_pix1'")" = "paid" ]; echo $?)" "Pix pago vira aprovada"
+enviar_stripe brasil "$WH_REAL" evt_p3 checkout.session.completed "$AGORA" true "$(sessao cs_pix1 pi_pix1 5000 brl unpaid x)" >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_pix1'")" = "paid" ]; echo $?)" "aviso atrasado de Pix gerado não desfaz o pagamento"
+enviar_stripe brasil "$WH_REAL" evt_b1 checkout.session.completed "$AGORA" true "$(sessao cs_bol pi_bol 7000 brl unpaid x)" >/dev/null
+enviar_stripe brasil "$WH_REAL" evt_b2 checkout.session.async_payment_failed "$AGORA" true "$(sessao cs_bol pi_bol 7000 brl unpaid x)" >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_bol'")" = "refused" ]; echo $?)" "boleto que não foi pago vira recusada"
+
+# Reembolso: parcial reduz o liquido; total tira da aprovada
+enviar_stripe brasil "$WH_REAL" evt_r1 charge.refunded "$AGORA" true '{"id":"ch_br1","payment_intent":"pi_br1","amount_refunded":1000}' >/dev/null
+nv=$(sql "SELECT status, valor, valor_liquido FROM vendas WHERE pedido = 'stripe:brasil:pi_br1'")
+confere "$([ "$nv" = "paid|9900|8900" ]; echo $?)" "reembolso parcial mantém a venda e desconta do líquido ($nv)"
+enviar_stripe brasil "$WH_REAL" evt_r2 charge.refunded "$AGORA" true '{"id":"ch_br1","payment_intent":"pi_br1","amount_refunded":9900}' >/dev/null
+enviar_stripe brasil "$WH_REAL" evt_r3 charge.refunded "$AGORA" true '{"id":"ch_br1","payment_intent":"pi_br1","amount_refunded":1000}' >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_br1'")" = "refunded" ]; echo $?)" "reembolso total vira reembolsada, mesmo com o aviso parcial chegando depois"
+
+# Contestacao antes da venda, ganha, e um aviso antigo atrasado
+enviar_stripe brasil "$WH_REAL" evt_d1 charge.dispute.created $((AGORA - 300)) true '{"id":"dp_1","charge":"ch_dis","payment_intent":"pi_dis","status":"needs_response"}' >/dev/null
+enviar_stripe brasil "$WH_REAL" evt_d2 checkout.session.completed "$AGORA" true "$(sessao cs_dis pi_dis 4000 brl paid x)" >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_dis'")" = "chargedback" ]; echo $?)" "contestação que chegou antes da venda vale quando a venda chega"
+enviar_stripe brasil "$WH_REAL" evt_d3 charge.dispute.closed "$AGORA" true '{"id":"dp_1","charge":"ch_dis","payment_intent":"pi_dis","status":"won"}' >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_dis'")" = "paid" ]; echo $?)" "contestação ganha volta a ser aprovada"
+enviar_stripe brasil "$WH_REAL" evt_d4 charge.dispute.updated $((AGORA - 200)) true '{"id":"dp_1","charge":"ch_dis","payment_intent":"pi_dis","status":"under_review"}' >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_dis'")" = "paid" ]; echo $?)" "aviso mais antigo da contestação não desfaz o resultado"
+enviar_stripe brasil "$WH_REAL" evt_d5 charge.dispute.closed $((AGORA + 1)) true '{"id":"dp_1","charge":"ch_dis","payment_intent":"pi_dis","status":"lost"}' >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:pi_dis'")" = "chargedback" ]; echo $?)" "contestação perdida vira chargeback"
+
+# Outra moeda: fica fora de vendas (e dos totais em R$)
+antes=$(sql "SELECT COUNT(*) FROM vendas")
+enviar_stripe brasil "$WH_REAL" evt_u1 checkout.session.completed "$AGORA" true "$(sessao cs_usd pi_usd 1200 usd paid "trk_$VS")" >/dev/null
+nv=$(sql "SELECT status, moeda, valor, livemode FROM stripe_vendas WHERE pedido = 'stripe:brasil:pi_usd'")
+confere "$([ "$nv" = "paid|USD|1200|1" ]; echo $?)" "venda em dólar é guardada na moeda original ($nv)"
+confere "$([ "$(sql 'SELECT COUNT(*) FROM vendas')" = "$antes" ]; echo $?)" "venda em dólar não entra nos totais em R$"
+
+# Venda de teste: nunca em vendas
+enviar_stripe sandbox "$WH_TESTE" evt_t1 checkout.session.completed "$AGORA" false "$(sessao cs_t1 pi_t1 3300 brl paid x | sed 's/"negocio":"ozati"/"negocio":"nave"/')" >/dev/null
+confere "$([ "$(sql "SELECT COUNT(*) FROM stripe_vendas WHERE conta = 'sandbox' AND livemode = 0")|$(sql "SELECT COUNT(*) FROM vendas WHERE conta = 'sandbox'")" = "1|0" ]; echo $?)" "venda de teste é guardada à parte e não entra em Vendas"
+
+# Assinatura: sessao e primeira fatura sao uma venda so; a renovacao herda visitante e negocio
+SUB1="{\"id\":\"cs_sub\",\"mode\":\"subscription\",\"invoice\":\"in_sub1\",\"subscription\":\"sub_1\",\"amount_total\":2900,\"currency\":\"brl\",\"payment_status\":\"paid\",\"client_reference_id\":\"trk_$VS\",\"created\":$AGORA,\"metadata\":{\"negocio\":\"fitnessflag\"}}"
+enviar_stripe brasil "$WH_REAL" evt_s1 checkout.session.completed "$AGORA" true "$SUB1" >/dev/null
+enviar_stripe brasil "$WH_REAL" evt_s2 invoice.paid "$AGORA" true "{\"id\":\"in_sub1\",\"subscription\":\"sub_1\",\"amount_paid\":2900,\"currency\":\"brl\",\"billing_reason\":\"subscription_create\",\"created\":$AGORA,\"customer_email\":\"comprador@exemplo.test\"}" >/dev/null
+confere "$([ "$(sql "SELECT COUNT(*) FROM stripe_vendas WHERE assinatura = 'sub_1'")" = "1" ]; echo $?)" "sessão e primeira fatura da assinatura são uma venda só"
+enviar_stripe brasil "$WH_REAL" evt_s3 invoice.paid "$AGORA" true "{\"id\":\"in_sub2\",\"amount_paid\":2900,\"currency\":\"brl\",\"billing_reason\":\"subscription_cycle\",\"created\":$AGORA,\"parent\":{\"subscription_details\":{\"subscription\":\"sub_1\"}}}" >/dev/null
+nv=$(sql "SELECT status, tipo, negocio, visitante FROM vendas WHERE pedido = 'stripe:brasil:in_sub2'")
+confere "$([ "$nv" = "paid|renovacao|fitnessflag|$VS" ]; echo $?)" "renovação (API nova) entra paga, com o visitante e o negócio da assinatura ($nv)"
+enviar_stripe brasil "$WH_REAL" evt_s4 invoice_payment.paid "$AGORA" true '{"invoice":"in_sub2","payment":{"type":"payment_intent","payment_intent":"pi_sub2"}}' >/dev/null
+enviar_stripe brasil "$WH_REAL" evt_s5 charge.refunded "$AGORA" true '{"id":"ch_sub2","payment_intent":"pi_sub2","amount_refunded":2900}' >/dev/null
+confere "$([ "$(sql "SELECT status FROM vendas WHERE pedido = 'stripe:brasil:in_sub2'")" = "refunded" ]; echo $?)" "reembolso de renovação acha a venda pelo pagamento da fatura"
+enviar_stripe brasil "$WH_REAL" evt_s6 invoice.paid "$AGORA" true '{"id":"in_zero","subscription":"sub_1","amount_paid":0,"currency":"brl"}' >/dev/null
+confere "$([ "$(sql "SELECT COUNT(*) FROM stripe_vendas WHERE pedido LIKE '%in_zero'")" = "0" ]; echo $?)" "fatura de valor zero (teste grátis) não é venda"
+
+# Leitura pela API, com a chave restrita da conta de teste
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; require "lib/stripe_sync.php"; require "lib/push.php"; echo json_encode(stripe_sincronizar());')
+confere "$(tem '"ok":true' "$nv")" "busca na Stripe com a chave de leitura ($nv) $(sql "SELECT valor FROM ajustes WHERE chave LIKE 'stripe_sync_erro%'")"
+nv=$(sql "SELECT moeda, valor, negocio, produto, bt_moeda, bt_liquido, bt_taxa, pagamento FROM stripe_vendas WHERE pedido = 'stripe:sandbox:pi_hist1'")
+confere "$([ "$nv" = "USD|1500|saas|Plano Teste EUA|BRL|7800|500|card" ]; echo $?)" "histórico em dólar com taxa, líquido da Stripe, negócio e produto ($nv)"
+nv=$(sql "SELECT tipo, moeda, negocio, produto, bt_liquido FROM stripe_vendas WHERE pedido = 'stripe:sandbox:in_hist2'")
+confere "$([ "$nv" = "renovacao|EUR|fitnessflag|Fitness Flag Teste|17000" ]; echo $?)" "renovação em euro pelo histórico ($nv)"
+confere "$([ "$(sql "SELECT COUNT(*) FROM stripe_vendas WHERE pi = 'pi_falhou'")" = "0" ]; echo $?)" "cobrança que falhou não vira venda"
+confere "$([ -n "$(sql "SELECT valor FROM ajustes WHERE chave = 'stripe_sync_historico:sandbox'")" ]; echo $?)" "histórico marcado como completo"
+confere "$([ ! -f "$DADOS/stripe-falsa-escrita.txt" ]; echo $?)" "o painel só leu da Stripe (nenhum pedido de escrita)"
+nv=$(sql "SELECT COUNT(*) FROM stripe_vendas")
+# shellcheck disable=SC2086
+(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; require "lib/stripe_sync.php"; require "lib/push.php"; stripe_sincronizar();')
+confere "$([ "$(sql "SELECT COUNT(*) FROM stripe_vendas")" = "$nv" ]; echo $?)" "buscar de novo não duplica venda"
+
+# Nada do comprador no banco, nem na tela
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $db = track_db(); $tudo = "";
+foreach ($db->query("SELECT name FROM sqlite_master WHERE type = \"table\"")->fetchAll(PDO::FETCH_COLUMN) as $t) { $tudo .= json_encode($db->query("SELECT * FROM \"$t\"")->fetchAll(PDO::FETCH_NUM)); }
+foreach (["comprador@exemplo.test", "Fulana Compradora", "5511999990000", "123.456.789", "comprador-api@exemplo.test", "Compradora Da Api"] as $s) { if (str_contains($tudo, $s)) echo "achou:$s "; }')
+confere "$([ -z "$nv" ]; echo $?)" "nome, e-mail, telefone e CPF do comprador não ficam no banco ($nv)"
+
+# Tela: total por moeda, estimativa marcada, filtro por negocio e por modo
+r=$(curl -s -b "$JAR" "$URL/?aba=vendas&periodo=tudo&modo=teste")
+txt=$(sem_tags "$r")
+confere "$(tem 'Pago em USD' "$txt")" "aba Vendas mostra o total em dólar"
+confere "$(tem 'Pago em EUR' "$txt")" "aba Vendas mostra o total em euro"
+confere "$(tem 'Líquido em R\$ (estimativa)' "$txt")" "a conversão para R\$ aparece marcada como estimativa"
+confere "$(tem 'Vendas do modo de teste' "$txt")" "vendas de teste aparecem com o aviso de teste"
+r=$(curl -s -b "$JAR" "$URL/?aba=vendas&periodo=tudo&modo=teste&negocio=saas")
+txt=$(sem_tags "$r")
+confere "$([ "$(tem 'Pago em USD' "$txt")" = "0" ] && [ "$(tem 'Pago em EUR' "$txt")" != "0" ]; echo $?)" "filtro por negócio deixa só as vendas dele"
+r=$(curl -s -b "$JAR" "$URL/?aba=vendas&periodo=tudo")
+txt=$(sem_tags "$r")
+confere "$(tem 'US\$ 12,00' "$txt")" "sem escolher modo, aparecem as vendas reais"
+confere "$([ "$(tem 'Plano Teste EUA' "$txt")" != "0" ]; echo $?)" "venda de teste não se mistura com as reais"
+confere "$(tem 'Pelo identificador' "$txt")" "venda da Stripe em real é conferida pelo identificador"
+r=$(curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=remover" --data-urlencode "apelido=sandbox" "$URL/stripe-api.php")
+confere "$(tem 'as vendas já guardadas ficam' "$r")" "remover a conta não apaga as vendas"
+sleep 3
+r=$(enviar_stripe sandbox "$WH_TESTE" evt_t9 checkout.session.completed "$AGORA" false "$(sessao cs_t9 pi_t9 100 brl paid x)")
+confere "$(tem ' 401$' "$r")" "webhook da conta removida deixa de ser aceito"
 
 echo "Avisos do PHP"
 # Aviso escondido (variavel que nao existe, indice faltando) nao quebra a tela, mas na

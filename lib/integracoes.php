@@ -13,6 +13,7 @@
 
 require_once __DIR__ . '/meta_sync.php';
 require_once __DIR__ . '/kiwify_sync.php';
+require_once __DIR__ . '/stripe_sync.php';
 require_once __DIR__ . '/instagram_sync.php';
 require_once __DIR__ . '/ga4_sync.php';
 
@@ -56,6 +57,11 @@ function integracoes_registro(): array
             'nome' => 'Kiwify', 'aba' => 'vendas', 'tela' => 'kiwify-api.php', 'estado' => 'integracao_estado_kiwify',
             'descricao' => 'Vendas pelo webhook, na hora, e pela API, de 10 em 10 minutos.',
             'avaliacao' => '4,9', 'avaliacoes_n' => '3.410', 'tipo' => 'Webhook & API', 'destaque' => true,
+        ],
+        'stripe' => [
+            'nome' => 'Stripe', 'aba' => 'vendas', 'tela' => 'stripe-api.php', 'estado' => 'integracao_estado_stripe',
+            'descricao' => 'Vendas em qualquer moeda pelo webhook, com taxa e líquido por uma chave só de leitura.',
+            'tipo' => 'Webhook & API',
         ],
         'mercadopago' => [
             'nome' => 'Mercado Pago', 'aba' => 'vendas', 'tela' => null, 'breve' => 'Em breve',
@@ -128,6 +134,21 @@ function integracao_estado_kiwify(): array
         'erro' => $k ? ($s['erro'] ?: (ajuste('kiwify_hist_erro') ? 'Histórico: ' . ajuste('kiwify_hist_erro') : null)) : null];
 }
 
+function integracao_estado_stripe(): array
+{
+    $contas = stripe_contas();
+    if (!$contas) {
+        return [];
+    }
+    $nomes = [];
+    $erro = null;
+    foreach ($contas as $slug => $c) {
+        $nomes[] = ($c['nome'] ?? $slug) . (empty($c['livemode']) ? ' (teste)' : '');
+        $erro = $erro ?: (empty($c['rk']) ? null : stripe_sync_estado((string)$slug)['erro']);
+    }
+    return ['ligada' => true, 'conta' => implode(' · ', $nomes), 'detalhe' => count($contas) === 1 ? '1 conta' : count($contas) . ' contas', 'erro' => $erro ?: null];
+}
+
 function integracao_estado_instagram(): array
 {
     $k = ig_api_chave();
@@ -166,6 +187,7 @@ function integracao_logo(string $id, int $tam = 36): string
         'tiktok' => $q('#111', '<path d="M13.2 5v9.4a2.6 2.6 0 1 1-2.2-2.6" fill="none" stroke="#25F4EE" stroke-width="2" stroke-linecap="round" transform="translate(-.6 .4)"/><path d="M13.2 5v9.4a2.6 2.6 0 1 1-2.2-2.6" fill="none" stroke="#FE2C55" stroke-width="2" stroke-linecap="round" transform="translate(.6 -.4)"/><path d="M13.2 5v9.4a2.6 2.6 0 1 1-2.2-2.6M13.2 5c.3 1.9 1.6 3.2 3.6 3.4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
         'taboola' => '<circle cx="7" cy="9" r="4" fill="#0052FF"/><circle cx="17" cy="9" r="4" fill="#0052FF"/><circle cx="7" cy="9" r="1.6" fill="#fff"/><circle cx="17" cy="9" r="1.6" fill="#fff"/><path d="M3.5 16c5 3.5 12 3.5 17 0" fill="none" stroke="#0052FF" stroke-width="2.6" stroke-linecap="round"/>',
         'kiwify' => $q('#16A34A', $letra('K')),
+        'stripe' => $q('#635BFF', $letra('S')),
         'mercadopago' => $q('#00B1EA', $letra('MP')),
         'ga4' => '<rect x="15" y="3" width="6" height="18" rx="3" fill="#F9AB00"/><rect x="9" y="9.5" width="6" height="11.5" rx="3" fill="#E37400"/><circle cx="6" cy="18" r="3" fill="#E37400"/>',
         'wiven' => $q('#6D28D9', $letra('W')),

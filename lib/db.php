@@ -420,6 +420,60 @@ function track_migrar(PDO $pdo): void
             PRAGMA user_version = 19;
             SQL);
     }
+    if ($versao < 20) {
+        // Vendas da Stripe (lib/stripe.php). stripe_vendas guarda todas, em qualquer moeda e modo; so as
+        // vendas em real e ao vivo sao espelhadas em vendas, para os totais em R$ nao misturarem moeda
+        // nem venda de teste. stripe_reversoes guarda reembolso e contestacao pelo pagamento, porque o
+        // aviso deles pode chegar antes do da venda. Nada do comprador e guardado.
+        track_migrar_para($pdo, 20, <<<'SQL'
+            ALTER TABLE vendas ADD COLUMN moeda TEXT NOT NULL DEFAULT 'BRL';
+            ALTER TABLE vendas ADD COLUMN negocio TEXT;
+            ALTER TABLE vendas ADD COLUMN conta TEXT;
+            CREATE TABLE IF NOT EXISTS stripe_vendas (
+                pedido        TEXT PRIMARY KEY,
+                conta         TEXT NOT NULL,
+                livemode      INTEGER NOT NULL,
+                tipo          TEXT NOT NULL,
+                base          TEXT NOT NULL,
+                status        TEXT NOT NULL,
+                moeda         TEXT NOT NULL,
+                valor         INTEGER NOT NULL,
+                reembolsado   INTEGER NOT NULL DEFAULT 0,
+                produto       TEXT,
+                negocio       TEXT,
+                preco         TEXT,
+                pagamento     TEXT,
+                visitante     TEXT,
+                assinatura    TEXT,
+                pi            TEXT,
+                sessao        TEXT,
+                bt_moeda      TEXT,
+                bt_liquido    INTEGER,
+                bt_taxa       INTEGER,
+                criada_em     TEXT NOT NULL,
+                aprovada_em   TEXT,
+                atualizada_em TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_stripe_vendas_pi ON stripe_vendas (conta, pi);
+            CREATE INDEX IF NOT EXISTS idx_stripe_vendas_assinatura ON stripe_vendas (conta, assinatura);
+            CREATE INDEX IF NOT EXISTS idx_stripe_vendas_criada ON stripe_vendas (criada_em);
+            CREATE TABLE IF NOT EXISTS stripe_reversoes (
+                conta       TEXT NOT NULL,
+                pi          TEXT NOT NULL,
+                reembolsado INTEGER NOT NULL DEFAULT 0,
+                disputa     TEXT,
+                disputa_em  INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (conta, pi)
+            );
+            CREATE TABLE IF NOT EXISTS stripe_eventos (
+                conta TEXT NOT NULL,
+                id    TEXT NOT NULL,
+                em    TEXT NOT NULL,
+                PRIMARY KEY (conta, id)
+            );
+            PRAGMA user_version = 20;
+            SQL);
+    }
 }
 
 // Aplica uma versao do banco em transacao, conferindo de novo a versao la dentro: duas

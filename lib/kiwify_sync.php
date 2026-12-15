@@ -301,7 +301,7 @@ function kiwify_historico_pendente(): bool
 // Para a tela (Integracoes): ate onde buscou, se terminou e a venda mais antiga guardada
 function kiwify_historico_estado(): array
 {
-    $primeira = track_db()->query('SELECT MIN(recebida_em) FROM vendas')->fetchColumn();
+    $primeira = track_db()->query('SELECT MIN(recebida_em) FROM vendas WHERE fonte IS NULL OR fonte <> \'stripe\'')->fetchColumn();
     return ['ate' => ajuste('kiwify_hist_ate'), 'fim' => ajuste('kiwify_hist_fim'), 'erro' => ajuste('kiwify_hist_erro'),
         'primeira' => $primeira ? (string)$primeira : null];
 }

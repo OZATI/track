@@ -119,6 +119,8 @@ function chegada(?string $fonte): array
             return ['Webhook + API', 'ok'];
         case 'api':
             return ['Só pela API', 'alerta'];
+        case 'stripe':
+            return ['Stripe', 'ok'];
         default:
             return ['Só webhook', 'neutro'];
     }
@@ -210,7 +212,11 @@ function origem(?string $source, ?string $medium, ?string $campaign): string
 function conferir(PDO $db, array $v): array
 {
     if (!$v['visitante']) {
-        return ['Sem visitante', 'alerta', 'A venda chegou sem o identificador: link direto da Kiwify, outro aparelho ou página sem o t.js.'];
+        return ['Sem visitante', 'alerta', ($v['fonte'] ?? '') === 'stripe' ? 'A venda chegou sem o identificador: link aberto sem o aceite, outro aparelho ou página sem o t.js.'
+            : 'A venda chegou sem o identificador: link direto da Kiwify, outro aparelho ou página sem o t.js.'];
+    }
+    if (($v['fonte'] ?? '') === 'stripe') {
+        return ['Pelo identificador', 'ok', 'A Stripe devolveu o identificador do visitante; as etiquetas são as do clique dele no checkout.'];
     }
     $st = $db->prepare("SELECT * FROM eventos WHERE visitante = ? AND nome = 'CliqueCheckout' AND em <= datetime(?, '+10 minutes') ORDER BY em DESC LIMIT 1");
     $st->execute([$v['visitante'], $v['recebida_em']]);
@@ -599,6 +605,10 @@ if ($aba === 'vendas') {
         echo '<tr><td colspan="10" class="suave">Nenhuma venda no período. As vendas chegam pelo webhook da Kiwify e, com a chave cadastrada, pela API.</td></tr>';
     }
     echo '</tbody></table>' . tabela_card_fim('pedido', 'pedidos');
+    if (!$soFora) {
+        require_once __DIR__ . '/lib/stripe_tela.php';
+        stripe_secao($db, $periodo, $parLink);
+    }
 }
 
 // ---------------------------------------------------------------- visitantes
