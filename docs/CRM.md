@@ -2,7 +2,7 @@
 
 **Situação:** planejamento, 07/10/2026. Nada construído.
 
-O painel deixa de ser só o rastreio de um site e vira o **instrumento de gestão** da venda. O CRM é o módulo de quem atende: cada cliente, cada pedido e o que fazer com ele (verificar o pagamento, cancelar, reembolsar e reenviar o acesso). O primeiro uso é o **marketplace de projetos** da EngDesk, os produtos do CMS: venda mais cara, para pessoa física e para empresa (B2C e B2B), com atendimento personalizado, pelo checkout transparente próprio (`engdesk/docs/CHECKOUT_TRANSPARENTE.md`).
+O painel deixa de ser só o rastreio de um site e vira o **instrumento de gestão** da venda. O CRM é o módulo de quem atende: cada cliente, cada pedido e o que fazer com ele (verificar o pagamento, cancelar, reembolsar e reenviar o acesso). O primeiro uso é o **marketplace** do site, os produtos do CMS: venda mais cara, para pessoa física e para empresa (B2C e B2B), com atendimento personalizado, pelo checkout transparente próprio (`docs/CHECKOUT_TRANSPARENTE.md` do repositório do site).
 
 ## 1. Decisões (Kenio, 07/10/2026)
 
@@ -65,12 +65,12 @@ O painel deixa de ser só o rastreio de um site e vira o **instrumento de gestã
   Reembolso aprovado: **tira o acesso** ao projeto no portal (Supabase, `permissoes_usuario`) e entra na linha de reembolsos do DRE.
 - **Chargeback:** chega pelo webhook. Marca o pedido, tira o acesso e avisa quem tem `crm`.
 - **Reenviar o acesso:** reenvia o e-mail ou o link do portal. Não mexe no pagamento.
-- **Kiwify** (Drive de Projetos, enquanto estiver lá): o botão "Reembolsar na Kiwify" abre o pedido no painel dela. O painel continua recusando chave da Kiwify com permissão de reembolso (`KIWIFY_ESCOPOS_PROIBIDOS`).
+- **Kiwify** (produtos que ainda estiverem lá): o botão "Reembolsar na Kiwify" abre o pedido no painel dela. O painel continua recusando chave da Kiwify com permissão de reembolso (`KIWIFY_ESCOPOS_PROIBIDOS`).
 
 ## 6. LGPD
 
 - **Base legal:** a execução da compra e o atendimento; a obrigação legal para os dados da nota fiscal.
-- **Aviso no checkout** e Política de Privacidade atualizada, dizendo que guardamos para atender, emitir nota e reembolsar. A seção 2 da `engdesk/privacidade/` ganha os dados novos.
+- **Aviso no checkout** e Política de Privacidade atualizada, dizendo que guardamos para atender, emitir nota e reembolsar. A seção 2 da política de privacidade do site ganha os dados novos.
 - **Retenção:**
   - cliente com compra paga: 5 anos (prazo fiscal);
   - pedido não pago: 30 dias;

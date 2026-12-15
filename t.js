@@ -2,11 +2,21 @@
  * Painel de rastreio (OZATI/track): manda os eventos da pagina para o painel e liga a
  * venda da Kiwify ao visitante.
  *
+ * NADA acontece antes do aceite (LGPD): sem ele o t.js nao grava nem le identificador no
+ * navegador, nao manda pedido e nao mexe nos links. A pagina e quem pergunta e guarda a
+ * escolha; o t.js so obedece ao sinal, que ela da em toda visita:
+ *   window.trkConsent = true;   // aceitou     (false = recusou; sem a variavel = nao respondeu)
+ *   document.dispatchEvent(new CustomEvent('trk:consentimento', { detail: true }));
+ * A variavel vale para quando o t.js ainda vai carregar; o evento, para quando ja carregou
+ * (na duvida, a pagina manda os dois). So o valor true libera. false, na recusa ou na
+ * retirada do aceite, apaga o identificador (navegador e cookie) e o sck dos links.
+ *
  * Uso, no fim do <body>, DEPOIS do script de atribuicao da pagina:
  *   <script src="https://track.SEU-DOMINIO/t.js" defer></script>
  *
- * - PageView ao abrir; CliqueCheckout, WhatsApp e Botao nos cliques (todos, e um log).
+ * - Depois do aceite: PageView; CliqueCheckout, WhatsApp e Botao nos cliques (todos, e um log).
  *   Link da pagina da bio (data-bio="<nome do link>"): BioClique, alem do WhatsApp se for.
+ *   O que aconteceu antes do aceite (inclusive a fila trkQueue) e descartado.
  * - Poe sck=trk_<visitante> no link do checkout: a Kiwify devolve o sck na venda, e o
  *   painel liga a compra a quem clicou. A pagina precisa ter o script da UTMify com
  *   data-utmify-prevent-xcod-sck, para a UTMify nao sobrescrever o sck.
@@ -21,7 +31,11 @@
   var PAINEL = new URL('.', script.src).href.replace(/\/$/, '');
   var CHAVE = 'trk_vid';
   var vid = null;
-  try { vid = localStorage.getItem(CHAVE); } catch (e) {}
+  var aceitou = false; // so o true da pagina muda isto
+
+  function guardado() {
+    try { return localStorage.getItem(CHAVE); } catch (e) { return null; }
+  }
 
   // Etiquetas de um endereco (padrao: a pagina). No clique do checkout, as do LINK da
   // Kiwify: e o que a pagina de fato mandou, e o painel compara com o que a Kiwify gravou.
@@ -39,47 +53,82 @@
     var href = a.getAttribute('href') || '';
     return a.classList.contains('js-checkout') || href.indexOf('pay.kiwify.com.br') !== -1;
   }
+  function checkouts(fazer) {
+    Array.prototype.forEach.call(document.querySelectorAll('a'), function (a) { if (ehCheckout(a)) fazer(a); });
+  }
 
   // O identificador vai no sck do link da Kiwify. Roda depois do script de atribuicao
   // da pagina (que remonta o link no clique), por isso escuta no document.
   function marcar(a) {
-    if (!vid) return;
+    if (!aceitou || !vid) return;
     try {
       var u = new URL(a.href);
       u.searchParams.set('sck', 'trk_' + vid);
       a.href = u.toString();
     } catch (e) {}
   }
-  function marcarTodos() {
-    Array.prototype.forEach.call(document.querySelectorAll('a'), function (a) { if (ehCheckout(a)) marcar(a); });
+  // Na retirada do aceite: tira so o sck que o painel pos
+  function desmarcar(a) {
+    try {
+      var u = new URL(a.href);
+      if ((u.searchParams.get('sck') || '').indexOf('trk_') !== 0) return;
+      u.searchParams.delete('sck');
+      a.href = u.toString();
+    } catch (e) {}
+  }
+
+  function postar(dados) {
+    return fetch(PAINEL + '/coletar.php', {
+      method: 'POST',
+      body: JSON.stringify(dados),
+      credentials: 'include',
+      keepalive: true,
+      headers: { 'Content-Type': 'text/plain' }
+    });
   }
 
   function enviar(evento, detalhe, endereco) {
-    var corpo = JSON.stringify({
-      evento: evento,
-      detalhe: detalhe || '',
-      url: location.href.split('#')[0],
-      referrer: document.referrer,
-      utms: etiquetas(endereco),
-      vid: vid
-    });
+    if (!aceitou) return;
     try {
-      fetch(PAINEL + '/coletar.php', {
-        method: 'POST',
-        body: corpo,
-        credentials: 'include',
-        keepalive: true,
-        headers: { 'Content-Type': 'text/plain' }
+      postar({
+        consentimento: true,
+        evento: evento,
+        detalhe: detalhe || '',
+        url: location.href.split('#')[0],
+        referrer: document.referrer,
+        utms: etiquetas(endereco),
+        vid: vid
       }).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (d && d.vid) {
+          // A resposta pode chegar depois de o aceite ser retirado
+          if (aceitou && d && d.vid) {
             vid = d.vid;
             try { localStorage.setItem(CHAVE, vid); } catch (e) {}
-            marcarTodos();
+            checkouts(marcar);
           }
         })
         .catch(function () {});
     } catch (e) {}
+  }
+
+  function consentir(sinal) {
+    if (sinal === true) {
+      if (aceitou) return;
+      aceitou = true;
+      vid = guardado();
+      enviar('PageView');
+      checkouts(marcar);
+    } else if (sinal === false) {
+      var tinha = vid || guardado();
+      aceitou = false;
+      vid = null;
+      try { localStorage.removeItem(CHAVE); } catch (e) {}
+      checkouts(desmarcar);
+      // O cookie e httponly: so o servidor apaga. Quem nunca aceitou nao gera pedido nenhum.
+      if (tinha) {
+        try { postar({ consentimento: false }).catch(function () {}); } catch (e) {}
+      }
+    }
   }
 
   function alvo(e) {
@@ -93,7 +142,7 @@
 
   document.addEventListener('click', function (e) {
     var a = alvo(e);
-    if (!a) return;
+    if (!a || !aceitou) return;
     var href = a.getAttribute('href') || '';
     var texto = (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (a.hasAttribute('data-bio')) enviar('BioClique', a.getAttribute('data-bio'));
@@ -107,8 +156,8 @@
     }
   });
 
-  enviar('PageView');
-  marcarTodos();
+  document.addEventListener('trk:consentimento', function (e) { consentir(e.detail); });
+  consentir(window.trkConsent);
 
   // Permite que scripts do site enviem eventos customizados para o painel (ex.: VSL_Play, VSL_50)
   window.trk = function (evento, detalhe, endereco) {

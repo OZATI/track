@@ -306,12 +306,7 @@ function resumo_vsl(PDO $db, string $de, string $ate, string $dia1, string $dia2
     }
     foreach ($paginasVsl as $row) {
         $pPath = $row['pagina'];
-        $pNome = $pPath;
-        if (in_array($pPath, ['/drivedeprojetos', '/drivedeprojetos/', '/drivedeprojetos/index.html'], true)) {
-            $pNome = 'Drive de Projetos (Principal · R$ 67)';
-        } elseif (str_contains($pPath, '/vsl')) {
-            $pNome = 'Drive de Projetos (VSL Teste · R$ 97)';
-        }
+        $pNome = nome_pagina($pPath);
         $pPlay = (int)valor($db, "SELECT COUNT(DISTINCT visitante) FROM eventos WHERE nome = 'VSL_Play' AND pagina = ? AND em >= ? AND em < ?", [$pPath, $de, $ate]);
         if ($pPlay === 0) {
             continue;
@@ -335,6 +330,14 @@ function resumo_vsl(PDO $db, string $de, string $ate, string $dia1, string $dia2
     return $h;
 }
 
+// Nome que o painel mostra para uma pagina: o apelido em 'nomes_paginas' no config.php
+// (opcional, caminho => nome) ou o proprio caminho
+function nome_pagina(string $caminho): string
+{
+    $nomes = (array)(track_config()['nomes_paginas'] ?? []);
+    return (string)($nomes[$caminho] ?? $caminho);
+}
+
 // Funil de rolagem do periodo: ate onde os visitantes rolam cada pagina (evento Secao)
 function resumo_scroll(PDO $db, string $de, string $ate, string $dia1, string $dia2): string
 {
@@ -345,12 +348,7 @@ function resumo_scroll(PDO $db, string $de, string $ate, string $dia1, string $d
     $h = '';
     foreach ($paginasSecao as $row) {
         $pPath = $row['pagina'];
-        $pNome = $pPath;
-        if (in_array($pPath, ['/drivedeprojetos', '/drivedeprojetos/', '/drivedeprojetos/index.html'], true)) {
-            $pNome = 'Drive de Projetos (Principal · R$ 67)';
-        } elseif (str_contains($pPath, '/vsl')) {
-            $pNome = 'Drive de Projetos (VSL Teste · R$ 97)';
-        }
+        $pNome = nome_pagina($pPath);
 
         $pVis = (int)valor($db, "SELECT COUNT(DISTINCT visitante) FROM eventos WHERE nome = 'PageView' AND pagina = ? AND em >= ? AND em < ?", [$pPath, $de, $ate]);
 
@@ -431,12 +429,7 @@ function resumo_antes_depois(PDO $db): string
     $h = $subMudou;
     foreach ($paginas as $row) {
         $pPath = $row['pagina'];
-        $pNome = $pPath;
-        if (in_array($pPath, ['/drivedeprojetos', '/drivedeprojetos/', '/drivedeprojetos/index.html'], true)) {
-            $pNome = 'Drive de Projetos (Principal · R$ 67)';
-        } elseif (str_contains($pPath, '/vsl')) {
-            $pNome = 'Drive de Projetos (VSL Teste · R$ 97)';
-        }
+        $pNome = nome_pagina($pPath);
 
         $visAntes = (int)valor($db, "SELECT COUNT(DISTINCT visitante) FROM eventos WHERE nome = 'PageView' AND pagina = ? AND em >= ? AND em < ?", [$pPath, $antesDe, $antesAte]);
         $visDepois = (int)valor($db, "SELECT COUNT(DISTINCT visitante) FROM eventos WHERE nome = 'PageView' AND pagina = ? AND em >= ? AND em < ?", [$pPath, $depoisDe, $depoisAte]);

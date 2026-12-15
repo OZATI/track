@@ -90,23 +90,48 @@ confere "$([ "$code" = "404" ]; echo $?)" "instalação fechada depois de instal
 echo "Coleta de eventos"
 ANUNCIO='"utms":{"utm_source":"MetaAds","utm_medium":"conjunto 5|111111","utm_campaign":"TL 1|120120","utm_content":"cv 05|222222","utm_term":"Instagram_Reels"}'
 r=$(curl -s -c "$JAR" -b "$JAR" -H "Origin: http://site.test" -H "User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 Instagram 350.0" \
-    -H "X-Forwarded-For: 177.10.20.30" --data "{\"evento\":\"PageView\",\"url\":\"http://site.test/drivedeprojetos/?utm_source=MetaAds\",\"referrer\":\"https://l.instagram.com/?u=x\",$ANUNCIO}" "$URL/coletar.php")
+    -H "X-Forwarded-For: 177.10.20.30" --data "{\"consentimento\":true,\"evento\":\"PageView\",\"url\":\"http://site.test/oferta/?utm_source=MetaAds\",\"referrer\":\"https://l.instagram.com/?u=x\",$ANUNCIO}" "$URL/coletar.php")
 VID=$(grep -o '"vid":"[a-f0-9]*"' < <(printf '%s\n' "$r") | cut -d'"' -f4)
 confere "$([ ${#VID} -eq 32 ]; echo $?)" "PageView aceito e visitante criado"
 confere "$(grep -q 'trk_vid' "$JAR"; echo $?)" "cookie trk_vid gravado pelo servidor"
-r=$(curl -s -c "$JAR" -b "$JAR" -H "Origin: http://site.test" --data "{\"evento\":\"CliqueCheckout\",\"detalhe\":\"<script>alert(1)</script>\",\"url\":\"http://site.test/drivedeprojetos/\",$ANUNCIO}" "$URL/coletar.php")
+r=$(curl -s -c "$JAR" -b "$JAR" -H "Origin: http://site.test" --data "{\"consentimento\":true,\"evento\":\"CliqueCheckout\",\"detalhe\":\"<script>alert(1)</script>\",\"url\":\"http://site.test/oferta/\",$ANUNCIO}" "$URL/coletar.php")
 VID2=$(grep -o '"vid":"[a-f0-9]*"' < <(printf '%s\n' "$r") | cut -d'"' -f4)
 confere "$([ "$VID" = "$VID2" ]; echo $?)" "mesmo visitante no clique (cookie)"
-r=$(curl -s -H "Origin: http://site.test" --data '{"evento":"Secao","detalhe":"recursos","url":"http://site.test/drivedeprojetos/"}' "$URL/coletar.php")
+r=$(curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"Secao","detalhe":"recursos","url":"http://site.test/oferta/"}' "$URL/coletar.php")
 confere "$(tem '"ok":true' "$r")" "coletar.php aceita evento 'Secao' com detalhe"
-curl -s -H "Origin: http://site.test" --data '{"evento":"WhatsApp","url":"http://site.test/bio/"}' "$URL/coletar.php" >/dev/null
-curl -s -H "Origin: http://site.test" --data '{"evento":"PageView","url":"http://site.test/drivedeprojetos/","referrer":"https://www.google.com/search?q=drive"}' "$URL/coletar.php" >/dev/null
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: https://invasor.test" --data '{"evento":"PageView","url":"https://invasor.test/"}' "$URL/coletar.php")
+curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"WhatsApp","url":"http://site.test/bio/"}' "$URL/coletar.php" >/dev/null
+curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"PageView","url":"http://site.test/oferta/","referrer":"https://www.google.com/search?q=drive"}' "$URL/coletar.php" >/dev/null
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: https://invasor.test" --data '{"consentimento":true,"evento":"PageView","url":"https://invasor.test/"}' "$URL/coletar.php")
 confere "$([ "$code" = "403" ]; echo $?)" "site não autorizado é recusado ($code)"
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://site.test" --data '{"evento":"PageView","url":"https://outro.test/x"}' "$URL/coletar.php")
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"PageView","url":"https://outro.test/x"}' "$URL/coletar.php")
 confere "$([ "$code" = "400" ]; echo $?)" "página de outro domínio é recusada ($code)"
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://site.test" --data '{"evento":"<b>x</b>","url":"http://site.test/"}' "$URL/coletar.php")
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"<b>x</b>","url":"http://site.test/"}' "$URL/coletar.php")
 confere "$([ "$code" = "400" ]; echo $?)" "nome de evento inválido é recusado ($code)"
+
+echo "Consentimento e lista de eventos"
+conta_coleta() { RAIZ_PHP="$(cygpath -m "$RAIZ" 2>/dev/null || echo "$RAIZ")" "$PHP" $PHP_FLAGS -r 'require getenv("RAIZ_PHP") . "/lib/util.php"; echo track_db()->query("SELECT (SELECT COUNT(*) FROM visitantes) || \"-\" || (SELECT COUNT(*) FROM eventos)")->fetchColumn();'; }
+antes=$(conta_coleta)
+SEM="$DADOS/jar-sem-aceite"
+r=$(curl -s -i -c "$SEM" -H "Origin: http://site.test" --data '{"evento":"PageView","url":"http://site.test/oferta/","vid":"0123456789abcdef0123456789abcdef"}' "$URL/coletar.php")
+confere "$(tem '"gravado":false' "$r")" "sem aceite: o pedido é respondido sem gravar"
+confere "$(! grep -qi '^set-cookie' < <(printf '%s\n' "$r"); echo $?)" "sem aceite: nenhum cookie"
+for corpo in '{"consentimento":"true","evento":"PageView","url":"http://site.test/"}' '{"consentimento":1,"evento":"PageView","url":"http://site.test/"}' '{"consentimento":false,"evento":"PageView","url":"http://site.test/"}'; do
+  curl -s -H "Origin: http://site.test" --data "$corpo" "$URL/coletar.php" >/dev/null
+done
+confere "$([ "$(conta_coleta)" = "$antes" ]; echo $?)" "sem aceite ou com recusa: nem visitante nem evento ($antes)"
+r=$(curl -s -i -H "Origin: http://site.test" -b "trk_vid=0123456789abcdef0123456789abcdef" --data '{"consentimento":false}' "$URL/coletar.php")
+confere "$(grep -qi '^set-cookie: trk_vid=.*1970' < <(printf '%s\n' "$r"); echo $?)" "recusa apaga o cookie trk_vid"
+r=$(curl -s -i -H "Origin: http://site.test" --data '{"consentimento":false}' "$URL/coletar.php")
+confere "$(! grep -qi '^set-cookie' < <(printf '%s\n' "$r"); echo $?)" "recusa sem cookie não grava cookie"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"Compra","url":"http://site.test/"}' "$URL/coletar.php")
+confere "$([ "$code" = "400" ] && [ "$(conta_coleta)" = "$antes" ]; echo $?)" "evento fora da lista é recusado e não grava ($code)"
+cp "$DADOS/config.php" "$DADOS/config.antes"
+"$PHP" $PHP_FLAGS -r '$f = getenv("TRACK_DADOS") . "/config.php"; $c = require $f; $c["eventos_extras"] = ["Orcamento"]; file_put_contents($f, "<?php\nreturn " . var_export($c, true) . ";\n");'
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: http://outro-site.test" --data '{"consentimento":true,"evento":"Orcamento","url":"http://outro-site.test/"}' "$URL/coletar.php")
+confere "$([ "$code" = "403" ]; echo $?)" "evento próprio não abre o painel a site não autorizado ($code)"
+r=$(curl -s -H "Origin: https://site.test" --data '{"consentimento":true,"evento":"Orcamento","url":"https://site.test/orcamento/"}' "$URL/coletar.php")
+confere "$(tem '"vid":"[a-f0-9]*"' "$r")" "evento próprio listado em eventos_extras é aceito"
+mv "$DADOS/config.antes" "$DADOS/config.php"
 
 echo "Webhook da Kiwify"
 code=$(curl -s -o /dev/null -w '%{http_code}' --data '{"order_id":"x"}' "$URL/kiwify.php")
@@ -114,7 +139,7 @@ confere "$([ "$code" = "401" ]; echo $?)" "sem a chave é recusado ($code)"
 code=$(curl -s -o /dev/null -w '%{http_code}' --data '{"order_id":"x"}' "$URL/kiwify.php?chave=errada")
 confere "$([ "$code" = "401" ]; echo $?)" "chave errada é recusada ($code)"
 VENDA="{\"order_id\":\"pedido-1\",\"order_status\":\"paid\",\"webhook_event_type\":\"order_approved\",\"payment_method\":\"pix\",
-  \"Product\":{\"product_id\":\"prod-drive\",\"product_offer_id\":\"offer-drive\",\"product_offer_name\":\"Oferta principal\",\"product_name\":\"Drive de Projetos 2.0\"},\"Customer\":{\"full_name\":\"Nome Real\",\"email\":\"real@exemplo.com\"},
+  \"Product\":{\"product_id\":\"prod-drive\",\"product_offer_id\":\"offer-drive\",\"product_offer_name\":\"Oferta principal\",\"product_name\":\"Produto Exemplo 2.0\"},\"Customer\":{\"full_name\":\"Nome Real\",\"email\":\"real@exemplo.com\"},
   \"Commissions\":{\"charge_amount\":5949,\"product_base_price\":6700},
   \"TrackingParameters\":{\"sck\":\"trk_$VID\",\"utm_source\":\"MetaAds\",\"utm_medium\":\"conjunto 5|111111\",\"utm_campaign\":\"TL 1|120120\"}}"
 code=$(curl -s -o /dev/null -w '%{http_code}' --data "$VENDA" "$URL/kiwify.php?chave=$CHAVE")
@@ -179,12 +204,12 @@ confere "$(tem 'direto (sem origem)' "$r")" "visita sem etiqueta e sem site de o
 confere "$(grep -q 'q=drive' < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "parâmetros do site de origem não são guardados (LGPD)"
 confere "$(tem 'Tráfego por página' "$(sem_tags "$r")")" "tabela por página aparece"
 confere "$(tem 'Clicaram no WhatsApp' "$(sem_tags "$r")")" "coluna WhatsApp aparece quando o site já teve clique no WhatsApp"
-r2=$(curl -s -b "$JAR" "$URL/index.php?periodo=tudo&dominio=site.test&pagina=/drivedeprojetos")
+r2=$(curl -s -b "$JAR" "$URL/index.php?periodo=tudo&dominio=site.test&pagina=/oferta")
 confere "$(grep -q 'Clicaram no WhatsApp' < <(sem_tags "$r2"); [ $? -ne 0 ]; echo $?)" "página que só vende pelo checkout não mostra coluna de WhatsApp"
 # Trocar de aba (link sem filtro) mantém site, página e período; "Todos os sites" limpa
 r3=$(curl -s -b "$JAR" "$URL/index.php?aba=eventos")
 confere "$(tem '<option value="site.test" selected>' "$r3")" "trocar de aba mantém o site escolhido"
-confere "$(tem '<option value="/drivedeprojetos" selected>' "$r3")" "trocar de aba mantém a página escolhida"
+confere "$(tem '<option value="/oferta" selected>' "$r3")" "trocar de aba mantém a página escolhida"
 confere "$(tem '<option value="tudo" selected>' "$r3")" "trocar de aba mantém o período escolhido"
 r3=$(curl -s -b "$JAR" "$URL/configuracoes.php")
 r3=$(curl -s -b "$JAR" "$URL/index.php?aba=vendas")
@@ -221,19 +246,19 @@ r=$(curl -s -b "$JAR" "$URL/index.php?aba=eventos&periodo=tudo&evento=CliqueChec
 confere "$(grep -q 'Visualização</strong>' < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "filtro por tipo de evento mostra só os cliques no checkout"
 confere "$(tem 'Clique no checkout</strong>' "$r")" "filtro por tipo de evento mantém o evento escolhido"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=eventos&periodo=tudo&dominio=site.test")
-confere "$(tem '<option value="/drivedeprojetos"' "$r")" "caixa de páginas lista as páginas do domínio escolhido"
+confere "$(tem '<option value="/oferta"' "$r")" "caixa de páginas lista as páginas do domínio escolhido"
 confere "$(tem 'href="./?aba=visitantes&amp;dominio=site.test' "$r")" "aba que filtra por site leva o site no link"
 confere "$(grep -q 'aba=geral&amp;dominio' < <(printf '%s
 ' "$r"); [ $? -ne 0 ]; echo $?)" "Resumo não leva o site no link (não filtra por site)"
 confere "$(grep -q 'aba=gestor&amp;dominio' < <(printf '%s
 ' "$r"); [ $? -ne 0 ]; echo $?)" "Gestor não leva o site no link"
 # Com e sem a barra do fim (e com /index.html) e a mesma pagina
-curl -s -H "Origin: http://site.test" --data '{"evento":"PageView","url":"http://site.test/drivedeprojetos"}' "$URL/coletar.php" >/dev/null
-curl -s -H "Origin: http://site.test" --data '{"evento":"PageView","url":"http://site.test/drivedeprojetos/index.html"}' "$URL/coletar.php" >/dev/null
+curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"PageView","url":"http://site.test/oferta"}' "$URL/coletar.php" >/dev/null
+curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"PageView","url":"http://site.test/oferta/index.html"}' "$URL/coletar.php" >/dev/null
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=eventos&periodo=tudo&dominio=site.test")
-confere "$([ "$(grep -o '<option value="/drivedeprojetos[^"]*"' < <(printf '%s\n' "$r") | sort -u | wc -l)" -eq 1 ]; echo $?)" "página com e sem a barra do fim (e com /index.html) aparece uma vez só, sem barra"
-r=$(curl -s -b "$JAR" "$URL/index.php?aba=eventos&periodo=tudo&dominio=site.test&pagina=/drivedeprojetos/")
-confere "$(tem '<option value="/drivedeprojetos" selected>' "$r")" "endereço antigo com a barra cai na mesma página"
+confere "$([ "$(grep -o '<option value="/oferta[^"]*"' < <(printf '%s\n' "$r") | sort -u | wc -l)" -eq 1 ]; echo $?)" "página com e sem a barra do fim (e com /index.html) aparece uma vez só, sem barra"
+r=$(curl -s -b "$JAR" "$URL/index.php?aba=eventos&periodo=tudo&dominio=site.test&pagina=/oferta/")
+confere "$(tem '<option value="/oferta" selected>' "$r")" "endereço antigo com a barra cai na mesma página"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=eventos&periodo=tudo&dominio=site.test&pagina=/bio")
 confere "$(tem 'WhatsApp' "$r")" "filtro por página mostra os eventos dela"
 confere "$(grep -q 'Clique no checkout</strong>' < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "filtro por página esconde os eventos das outras"
@@ -325,13 +350,13 @@ COMPRADOR='"customer":{"name":"Nome Da API","email":"cliente-api@exemplo.com","c
 cat >"$DADOS/kiwify-falsa-vendas.json" <<EOF
 [
  {"id":"pedido-1","reference":"RefUm01","type":"product","parent_order_id":null,"status":"paid","payment_method":"pix","created_at":"$AGORA","updated_at":"$AGORA","approved_date":"$AGORA",
-  "product":{"name":"Drive de Projetos 2.0","product_id":"prod-drive","product_offer_id":"offer-drive","product_offer_name":"Oferta principal","product_base_price":6700},"payment":{"charge_amount":5949,"net_amount":5000},"tracking":{$RASTREIO},$COMPRADOR},
+  "product":{"name":"Produto Exemplo 2.0","product_id":"prod-drive","product_offer_id":"offer-drive","product_offer_name":"Oferta principal","product_base_price":6700},"payment":{"charge_amount":5949,"net_amount":5000},"tracking":{$RASTREIO},$COMPRADOR},
  {"id":"api-2","reference":"RefDois2","type":"product","parent_order_id":null,"status":"paid","payment_method":"credit_card","created_at":"$AGORA","updated_at":"$AGORA","approved_date":"$AGORA",
-  "product":{"name":"Drive de Projetos 2.0","product_id":"prod-drive","product_offer_id":"offer-drive","product_offer_name":"Oferta principal","product_base_price":6700},"payment":{"charge_amount":6700,"net_amount":6000},"tracking":{$RASTREIO},$COMPRADOR},
+  "product":{"name":"Produto Exemplo 2.0","product_id":"prod-drive","product_offer_id":"offer-drive","product_offer_name":"Oferta principal","product_base_price":6700},"payment":{"charge_amount":6700,"net_amount":6000},"tracking":{$RASTREIO},$COMPRADOR},
  {"id":"api-3","reference":"RefBump3","type":"bump","parent_order_id":"api-2","status":"paid","payment_method":"credit_card","created_at":"$AGORA","updated_at":"$AGORA","approved_date":"$AGORA",
   "product":{"name":"Memorial Descritivo"},"payment":{"charge_amount":2990,"net_amount":2500},"tracking":{$RASTREIO},$COMPRADOR},
  {"id":"api-4","reference":"RefPix04","type":"product","parent_order_id":null,"status":"waiting_payment","payment_method":"pix","created_at":"$AGORA","updated_at":"$AGORA","approved_date":null,
-  "product":{"name":"Drive de Projetos"},"payment":{"charge_amount":6700},"tracking":{"utm_source":"FB","utm_medium":"{{adset.name}}|{{adset.id}}","utm_term":"{{placement}}"},$COMPRADOR}
+  "product":{"name":"Produto Exemplo"},"payment":{"charge_amount":6700},"tracking":{"utm_source":"FB","utm_medium":"{{adset.name}}|{{adset.id}}","utm_term":"{{placement}}"},$COMPRADOR}
 ]
 EOF
 destino=$(curl -s -o /dev/null -w '%{redirect_url}' "$URL/kiwify-api.php")
@@ -445,7 +470,7 @@ r=$(meta "$csrf" "TokenGerencia00000000000000000000000000000000" 587364236934346
 confere "$(tem 'Token conferido e salvo.*Atenção: este token também pode gerenciar anúncios' "$r")" "token que pode editar é aceito, com aviso"
 confere "$(tem 'Pode editar</span>' "$r")" "aba API Meta marca que o token pode editar"
 r=$(meta "$csrf" "$LEITURA" act_587364236934346)
-confere "$(tem 'Token conferido e salvo. Conta DRIVE DE PROJETOS: R$ 1.539,22 investidos nos últimos 7 dias' "$r")" "token só de leitura é conferido e salvo, com o gasto de 7 dias"
+confere "$(tem 'Token conferido e salvo. Conta PRODUTO EXEMPLO: R$ 1.539,22 investidos nos últimos 7 dias' "$r")" "token só de leitura é conferido e salvo, com o gasto de 7 dias"
 confere "$(grep -q "$LEITURA" < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "token da Meta não volta para a tela"
 confere "$(tem 'consulta(s) no último minuto' "$r")" "aba API Meta mostra o uso da API"
 
@@ -456,7 +481,7 @@ r=$(curl -s -b "$JAR" "$URL/integracoes.php")
 confere "$(tem 'title="Integrações: contas de anúncio, de vendas e do Instagram"><svg' "$r")" "Integrações aparece na barra lateral, com a dica por extenso"
 confere "$(tem '<a href="integracoes.php?aba=anuncios" class="atual" aria-current="page">' "$r")" "Integrações abre na aba Anúncios"
 confere "$(tem 'data-integracao="meta"><a href="meta-api.php">' "$r")" "o cartão da Meta Ads leva à tela dela"
-confere "$(tem 'DRIVE DE PROJETOS · 587364236934346' "$r")" "o cartão da Meta Ads mostra a conta conectada"
+confere "$(tem 'PRODUTO EXEMPLO · 587364236934346' "$r")" "o cartão da Meta Ads mostra a conta conectada"
 confere "$(tem '<span class="selo ok">Conectado</span>' "$r")" "Meta Ads aparece como conectada"
 confere "$(tem 'data-integracao="google"><div>' "$r")" "Google Ads aparece, ainda sem tela"
 confere "$(tem '<span class="selo neutro">Em construção</span>' "$r")" "Google Ads em construção"
@@ -505,7 +530,7 @@ confere "$(tem '<td>R$ 10,00</td><td>N/A</td><td>N/A</td><td>N/A</td><td>N/A</td
 confere "$(grep -q 'data-coluna="alcance"' < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "alcance e frequência só na análise diária (no período, o alcance não soma)"
 curl -s -o /dev/null -b "$JAR" "$URL/index.php?aba=gestor&periodo=tudo&cols[]=orcamento&cols[]=gasto&cols[]=vendas&cols[]=fat&cols[]=lucro&cols[]=cpa&cols[]=roi"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=gestor&periodo=tudo&nivel=contas")
-confere "$(tem '<strong>DRIVE DE PROJETOS</strong>' "$r")" "nível conta com o nome da conta de anúncios"
+confere "$(tem '<strong>PRODUTO EXEMPLO</strong>' "$r")" "nível conta com o nome da conta de anúncios"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=gestor&periodo=tudo&st=pausados")
 confere "$(tem '<strong>FREE</strong>' "$r")" "filtro de pausados mostra a FREE"
 confere "$(grep -q '<strong>TL 1</strong>' < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "filtro de pausados esconde a TL 1"
@@ -750,15 +775,15 @@ r=$(curl -s -b "$JAR" "$URL/index.php?aba=geral")
 confere "$(tem '<option value="personalizado" selected>' "$r")" "período personalizado fica lembrado ao trocar de aba"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=gestor&periodo=2026-13-40_2026-01-01")
 confere "$(tem '<option value="7d" selected>' "$r")" "data inválida no endereço cai nos 7 dias"
-P2='produto[]=Drive%20de%20Projetos%202.0'
+P2='produto[]=Produto%20Exemplo%202.0'
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=gestor&periodo=tudo&$P2")
 tab=${r#*'<div class="tabela gestor tcard-corpo">'}
 linha=$(grep -o '<strong>TL 1</strong>.*</tr>' < <(printf '%s\n' "$tab") | head -1 | sed 's#</tr>.*##')
 confere "$(tem '<td>R$ 50,00</td><td>2</td><td>R$ 110,00</td>' "$linha")" "filtro de produto: só o Drive 2.0, sem o order bump no faturamento"
 confere "$(tem '<span class="positivo">2,08</span>' "$linha")" "ROI só do produto principal (como o Allan filtra na UTMify)"
-confere "$(tem 'title="Tudo · Drive de Projetos 2.0"' "$r")" "lista de produtos mostra o escolhido (o resumo do botão fica no title e no aria-label)"
+confere "$(tem 'title="Tudo · Produto Exemplo 2.0"' "$r")" "lista de produtos mostra o escolhido (o resumo do botão fica no title e no aria-label)"
 # Barra de topo de uma linha: etiquetas dos filtros ativos dentro da barra, antes do botão curto "Filtros"
-confere "$(tem 'title="Tirar este filtro">Drive de Projetos 2.0<span' "$r")" "barra de uma linha: o produto escolhido vira etiqueta com x"
+confere "$(tem 'title="Tirar este filtro">Produto Exemplo 2.0<span' "$r")" "barra de uma linha: o produto escolhido vira etiqueta com x"
 confere "$(tem 'class="cas-topo-acao"><div class="cas-filtro-chips"' "$r")" "barra de uma linha: as etiquetas ficam dentro da barra de topo, antes do botão"
 confere "$(tem 'class="cas-filtro-resumo">Filtros</span>' "$r")" "barra de uma linha: o botão só diz Filtros (e o contador)"
 confere "$([ "$(printf '%s\n' "$r" | grep -o 'class="cas-filtro-chips"' | wc -l)" -eq 1 ]; echo $?)" "barra de uma linha: não sobra uma segunda faixa de etiquetas abaixo da barra"
@@ -926,7 +951,7 @@ confere "$(tem 'Nenhuma despesa cadastrada' "$r")" "despesa apagada some da list
 oc=$(RAIZ_PHP="$(cygpath -m "$RAIZ" 2>/dev/null || echo "$RAIZ")" "$PHP" $PHP_FLAGS -r 'require getenv("RAIZ_PHP") . "/lib/financeiro.php"; echo implode(",", fin_ocorrencias(["inicio" => "2026-01-31", "fim" => null, "repete" => "mensal"], "2026-01-01", "2026-04-30")), "|", fin_centavos("R$ 1.234,56"), "|", fin_centavos("40");')
 confere "$([ "$oc" = "2026-01-31,2026-02-28,2026-03-31,2026-04-30|123456|4000" ]; echo $?)" "despesa do dia 31 cai no último dia dos meses curtos; valores em reais ($oc)"
 
-# Rastreio da VSL (veio da copia do engdesk, commit 65b7a78): a pagina manda os eventos pelo window.trk
+# Rastreio da VSL (veio da copia de um site, commit 65b7a78): a pagina manda os eventos pelo window.trk
 confere "$(grep -q 'window.trk = function' "$RAIZ/t.js"; echo $?)" "t.js aceita os eventos da VSL (window.trk e a fila trkQueue)"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=campanha&id=120120&periodo=tudo")
 confere "$(tem '<th data-col="orcamento" data-tipo="num"><button type="button" class="ordena">Orçamento</button>.*<th data-col="gasto" data-tipo="num"><button type="button" class="ordena">Gasto</button>.*<th data-col="visualizacoes" data-tipo="num"><button type="button" class="ordena">Vis. de página</button>.*<th data-col="margem" data-tipo="num"><button type="button" class="ordena">Margem</button>' "$(tr -d '
@@ -993,7 +1018,7 @@ $ins->execute(["v-ad-25", "PageView", "site.test", "/teste-marco", $d25]);
 $ins->execute(["v-ad-hoje", "PageView", "site.test", "/teste-marco", $d0]);
 ')
 
-curl -s -o /dev/null -b "$JAR" --data-urlencode "csrf=$csrf_cfg" --data-urlencode "acao=marco" --data-urlencode "data_mudanca=$D_MUDANCA" --data-urlencode "o_que_mudou=VSL removida da /drivedeprojetos/" "$URL/configuracoes.php"
+curl -s -o /dev/null -b "$JAR" --data-urlencode "csrf=$csrf_cfg" --data-urlencode "acao=marco" --data-urlencode "data_mudanca=$D_MUDANCA" --data-urlencode "o_que_mudou=VSL removida da /oferta/" "$URL/configuracoes.php"
 r_marco=$(curl -s -b "$JAR" "$URL/index.php?aba=geral&periodo=tudo")
 confere "$(tem 'Antes × depois' "$r_marco")" "com a data configurada, Antes × depois aparece"
 confere "$(tem 'VSL removida' "$r_marco")" "Antes × depois mostra o que mudou"
@@ -1044,15 +1069,15 @@ r=$(ig "$csrf" "IGAAFalso$ZEROS")
 confere "$(tem 'O Instagram recusou o token' "$r")" "token que o Instagram recusa não é salvo"
 confere "$(grep -q 'IGAA' "$DADOS/config.php"; [ $? -ne 0 ]; echo $?)" "nenhum token do Instagram recusado foi gravado"
 r=$(ig "$csrf" "IGAASemInsights$ZEROS")
-confere "$(tem 'Conta @engdesk conectada pelo token do Instagram: 1.234 seguidores e 2 posts. Atenção: sem a permissão' "$r")" "token sem insights é aceito, com aviso"
+confere "$(tem 'Conta @lojaexemplo conectada pelo token do Instagram: 1.234 seguidores e 2 posts. Atenção: sem a permissão' "$r")" "token sem insights é aceito, com aviso"
 confere "$(tem 'Sem insights</span>' "$r")" "aba API Instagram marca que faltam os insights"
 r=$(ig "$csrf" "{\"access_token\": \"$IGTOKEN\", \"user_id\": 17841400000000000}")
-confere "$(tem 'Conta @engdesk conectada pelo token do Instagram: 1.234 seguidores e 2 posts. Os números aparecem' "$r")" "token do Instagram colado com o JSON em volta é achado, conferido e salvo"
+confere "$(tem 'Conta @lojaexemplo conectada pelo token do Instagram: 1.234 seguidores e 2 posts. Os números aparecem' "$r")" "token do Instagram colado com o JSON em volta é achado, conferido e salvo"
 confere "$(grep -q "'token' => '$IGTOKEN'" "$DADOS/config.php"; echo $?)" "só o token vai para a configuração, sem o JSON"
 confere "$(grep -q "$IGTOKEN" < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "token do Instagram não volta para a tela"
 confere "$(tem 'Liberados</span>' "$r")" "insights liberados"
 r=$(curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=testar" "$URL/instagram-api.php")
-confere "$(tem 'Conexão OK. @engdesk: 1.234 seguidores. Insights liberados.' "$r")" "testar a conexão com o Instagram"
+confere "$(tem 'Conexão OK. @lojaexemplo: 1.234 seguidores. Insights liberados.' "$r")" "testar a conexão com o Instagram"
 
 echo "Orgânico com o Instagram"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=organico&periodo=7d")
@@ -1061,7 +1086,7 @@ curl -s -o /dev/null -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "v
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=organico&periodo=7d")
 t=$(sem_tags "$r")
 confere "$(tem 'Instagram em ' "$t")" "barra mostra a hora da busca no Instagram"
-confere "$(tem 'Perfil do Instagram · @engdesk' "$t")" "bloco do perfil com o @ da conta"
+confere "$(tem 'Perfil do Instagram · @lojaexemplo' "$t")" "bloco do perfil com o @ da conta"
 confere "$(tem '1.234Seguidores' "$t")" "seguidores do perfil"
 confere "$(tem '+21Saldo de seguidores' "$t")" "saldo de seguidores do período (5 − 2 por dia, 7 dias)"
 confere "$(tem '700Alcance' "$t")" "alcance somado dos 7 dias"
@@ -1118,9 +1143,9 @@ confere "$(tem 'midia.php?id=17900000000000002' "$r")" "filtro de formato mostra
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=organico&periodo=7d&feed_ver=tabela&feed_ordem=alcance")
 t=$(sem_tags "$r")
 confere "$(tem 'Vendas em 48 h' "$t")" "feed em tabela, com as vendas em 48 h"
-confere "$([ "$(grep -o 'Reel do Drive de Projetos\|Post da planta' < <(printf '%s\n' "$t") | head -1)" = 'Reel do Drive de Projetos' ]; echo $?)" "ordenar por alcance: do maior para o menor"
+confere "$([ "$(grep -o 'Reel do Produto Exemplo\|Post da planta' < <(printf '%s\n' "$t") | head -1)" = 'Reel do Produto Exemplo' ]; echo $?)" "ordenar por alcance: do maior para o menor"
 r2=$(curl -s -b "$JAR" "$URL/index.php?aba=organico&periodo=7d&feed_ver=tabela&feed_ordem=salvos")
-confere "$([ "$(grep -o 'Reel do Drive de Projetos\|Post da planta' < <(sem_tags "$r2") | head -1)" = 'Reel do Drive de Projetos' ]; echo $?)" "ordenar por salvos"
+confere "$([ "$(grep -o 'Reel do Produto Exemplo\|Post da planta' < <(sem_tags "$r2") | head -1)" = 'Reel do Produto Exemplo' ]; echo $?)" "ordenar por salvos"
 confere "$(tem '<td>1.000</td><td>2.500</td><td>50</td><td>5</td><td>30</td><td>12</td>' "$r")" "números do reel (alcance, visualizações, curtidas, comentários, salvos, compartilhamentos)"
 confere "$(tem '9,7%' "$t")" "engajamento do reel = interações ÷ alcance"
 confere "$(tem '8,5 s' "$t")" "tempo médio assistido do reel"
@@ -1160,15 +1185,15 @@ IGMETA="TokenInstagram000000000000000000000000000000"
 r=$(meta "$csrf" "$IGMETA" 587364236934346)
 confere "$(tem 'Token conferido e salvo' "$r")" "token da API Meta com as permissões do Instagram é salvo"
 r=$(usar_meta)
-confere "$(tem 'Conta @engdesk conectada pelo token da API Meta: 1.234 seguidores e 2 posts. Os números aparecem' "$r")" "Instagram conectado pelo token da API Meta"
-confere "$(tem 'pela página EngDesk' "$r")" "tela mostra que o acesso é pelo token da API Meta e por qual página"
+confere "$(tem 'Conta @lojaexemplo conectada pelo token da API Meta: 1.234 seguidores e 2 posts. Os números aparecem' "$r")" "Instagram conectado pelo token da API Meta"
+confere "$(tem 'pela página Exemplo' "$r")" "tela mostra que o acesso é pelo token da API Meta e por qual página"
 confere "$([ "$(grep -c "$IGMETA" "$DADOS/config.php")" = "1" ]; echo $?)" "o token da Meta não é copiado para a configuração do Instagram"
 curl -s -o /dev/null -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "volta=./?aba=organico&periodo=7d" "$URL/sincronizar.php"
 r=$(curl -s -b "$JAR" "$URL/index.php?aba=organico&periodo=7d")
 t=$(sem_tags "$r")
-confere "$(tem 'Perfil do Instagram · @engdesk' "$t")" "perfil buscado pelo token da API Meta"
+confere "$(tem 'Perfil do Instagram · @lojaexemplo' "$t")" "perfil buscado pelo token da API Meta"
 confere "$(tem '700Alcance' "$t")" "alcance buscado pelo token da API Meta"
-confere "$(tem 'Reel do Drive de Projetos' "$t")" "posts buscados pelo token da API Meta"
+confere "$(tem 'Reel do Produto Exemplo' "$t")" "posts buscados pelo token da API Meta"
 confere "$(grep -q 'Última busca no Instagram falhou' < <(printf '%s\n' "$t"); [ $? -ne 0 ]; echo $?)" "busca pela Meta sem erro"
 curl -s -o /dev/null -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=remover" "$URL/meta-api.php"
 r=$(curl -s -b "$JAR" "$URL/instagram-api.php")
@@ -1202,12 +1227,12 @@ t=$(sem_tags "$r")
 csrf=$(grep -o 'name="csrf" value="[a-f0-9]*"' < <(printf '%s\n' "$r") | head -1 | grep -o '[a-f0-9]\{32\}')
 confere "$(tem 'data-instalar hidden>Instalar o app' "$r")" "Configurações tem o botão de instalar o app"
 confere "$(tem 'Notificações de venda' "$t")" "Configurações tem as notificações de venda e de relatório"
-confere "$(tem 'Venda aprovada! | Drive de Projetos 2.0' "$t")" "prévia da notificação de venda"
+confere "$(tem 'Venda aprovada! | Produto Exemplo 2.0' "$t")" "prévia da notificação de venda"
 confere "$(tem 'A tarefa agendada ainda não está rodando' "$t")" "avisa enquanto a tarefa agendada não roda"
 n=$(grep -o 'data-dica' < <(printf '%s\n' "$r") | wc -l)
 confere "$([ "$n" -ge 10 ]; echo $?)" "cada opção tem o (i) ($n)"
 r=$(curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data 'acao=salvar&aprovadas=1&pendentes=1&valor=1&produto=1&canal=1&campanha=1&horas[]=12&horas[]=99&padrao=detalhado' \
-    --data-urlencode "app_nome=Painel EngDesk" "$URL/configuracoes.php")
+    --data-urlencode "app_nome=Painel Exemplo" "$URL/configuracoes.php")
 confere "$(tem 'Configurações salvas' "$r")" "preferências de notificação salvas"
 confere "$(tem 'value="12" checked' "$r")" "horário das 12h marcado"
 confere "$(grep -q 'value="18" checked' < <(printf '%s\n' "$r"); [ $? -ne 0 ]; echo $?)" "horário desmarcado sai da lista"
@@ -1216,7 +1241,7 @@ confere "$(tem 'value="criativo"' "$r")" "padrão Notificações criativas dispo
 h=$(curl -s -D - -o "$DADOS/manifesto.json" "$URL/manifest.php")
 m=$(cat "$DADOS/manifesto.json")
 confere "$(tem 'application/manifest+json' "$h")" "manifesto do app com o tipo certo"
-confere "$(grep -q '"name": "Painel EngDesk"' < <(printf '%s\n' "$m") && grep -q '"display": "standalone"' < <(printf '%s\n' "$m"); echo $?)" "manifesto com o nome escolhido, em tela cheia"
+confere "$(grep -q '"name": "Painel Exemplo"' < <(printf '%s\n' "$m") && grep -q '"display": "standalone"' < <(printf '%s\n' "$m"); echo $?)" "manifesto com o nome escolhido, em tela cheia"
 h=$(curl -s -D - -o "$DADOS/sw.js" "$URL/sw.php")
 confere "$(tem 'application/javascript' "$h")" "service worker servido como JavaScript"
 confere "$(tem 'Cache-Control: no-cache' "$h")" "service worker sem cache (atualiza sozinho)"
@@ -1251,13 +1276,13 @@ confere "$(tem '"caminho":"/push/aparelho-1","vapid":true,"cifra":"aes128gcm"' "
 confere "$(tem '"titulo":"Notificações ligadas"' "$L")" "o aparelho decifra a notificação de teste"
 
 : > "$DADOS/push.log"
-PIX='{"order_id":"pedido-push","order_status":"waiting_payment","webhook_event_type":"pix_created","payment_method":"pix","Product":{"product_name":"Drive de Projetos 2.0"},"Commissions":{"charge_amount":6700},"TrackingParameters":{"utm_source":"MetaAds","utm_medium":"conjunto 5|111111","utm_campaign":"TL 1|120120","utm_term":"Instagram_Reels"}}'
+PIX='{"order_id":"pedido-push","order_status":"waiting_payment","webhook_event_type":"pix_created","payment_method":"pix","Product":{"product_name":"Produto Exemplo 2.0"},"Commissions":{"charge_amount":6700},"TrackingParameters":{"utm_source":"MetaAds","utm_medium":"conjunto 5|111111","utm_campaign":"TL 1|120120","utm_term":"Instagram_Reels"}}'
 PAGO=${PIX/waiting_payment/paid}
 PAGO=${PAGO/pix_created/order_approved}
 for corpo in "$PIX" "$PIX" "$PAGO" "$PAGO"; do curl -s -o /dev/null --data "$corpo" "$URL/kiwify.php?chave=$CHAVE"; done
 L=$(cat "$DADOS/push.log")
-confere "$(tem '"titulo":"Pix gerado | Drive de Projetos 2.0","corpo":"R$ 67,00 · Instagram · anúncio · TL 1"' "$L")" "Pix gerado avisa com valor, canal e campanha"
-confere "$(tem '"titulo":"Venda aprovada! | Drive de Projetos 2.0"' "$L")" "venda aprovada avisa na hora do webhook"
+confere "$(tem '"titulo":"Pix gerado | Produto Exemplo 2.0","corpo":"R$ 67,00 · Instagram · anúncio · TL 1"' "$L")" "Pix gerado avisa com valor, canal e campanha"
+confere "$(tem '"titulo":"Venda aprovada! | Produto Exemplo 2.0"' "$L")" "venda aprovada avisa na hora do webhook"
 confere "$([ "$(wc -l < "$DADOS/push.log")" -eq 2 ]; echo $?)" "reenvio do webhook não repete o aviso ($(wc -l < "$DADOS/push.log") avisos em 4 webhooks)"
 # shellcheck disable=SC2086
 saida=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; require "lib/push.php"; $db = track_db();
@@ -1284,7 +1309,7 @@ saida=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; require "lib
   $v = ["pedido" => "x", "produto" => "Drive", "valor" => 6700, "pagamento" => "pix", "utm_source" => null, "utm_medium" => null, "utm_term" => null, "utm_campaign" => null];
   echo relatorio_msg($t, "criativo", 23)["titulo"], ";", relatorio_msg(["lucro" => -500] + $t, "criativo", 12)["corpo"], ";",
     push_msg_venda($v, "aprovada", ["nome" => true] + PUSH_PREFS_PADRAO)["titulo"];')
-confere "$(tem 'Mandou bem!;Meio-dia com R$ 5,00 no vermelho. A tarde decide.;Painel EngDesk - Venda aprovada! | Drive' "$saida")" "padrão criativo e nome do painel no título ($saida)"
+confere "$(tem 'Mandou bem!;Meio-dia com R$ 5,00 no vermelho. A tarde decide.;Painel Exemplo - Venda aprovada! | Drive' "$saida")" "padrão criativo e nome do painel no título ($saida)"
 code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/cron.php")
 confere "$([ "$code" = "404" ]; echo $?)" "tarefa agendada não abre pelo navegador ($code)"
 r=$(curl -s -b "$JAR" "$URL/configuracoes.php")
@@ -1571,8 +1596,8 @@ r=$(bio --data-urlencode "acao=ativo" --data-urlencode "id=2" --data-urlencode "
 confere "$(tem 'Link desligado' "$r")" "desligar um link"
 d=$(dados)
 confere "$(grep -q 'blog-externo' < <(printf '%s\n' "$d"); [ $? -ne 0 ]; echo $?)" "link desligado sai da página sem ser apagado"
-curl -s -H "Origin: http://site.test" --data '{"evento":"PageView","url":"http://site.test/bio/"}' "$URL/coletar.php" >/dev/null
-curl -s -H "Origin: http://site.test" --data '{"evento":"BioClique","detalhe":"catalogo","url":"http://site.test/bio/"}' "$URL/coletar.php" >/dev/null
+curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"PageView","url":"http://site.test/bio/"}' "$URL/coletar.php" >/dev/null
+curl -s -H "Origin: http://site.test" --data '{"consentimento":true,"evento":"BioClique","detalhe":"catalogo","url":"http://site.test/bio/"}' "$URL/coletar.php" >/dev/null
 r=$(curl -s -b "$JAR" "$URL/bio.php?periodo=tudo")
 confere "$(tem 'Cliques nos links 11 pessoa clicou' "$(sem_tags "$r")")" "cliques nos links contados pelo evento BioClique"
 confere "$(tem 'Link campeãoCatalogo de projetos1 clique' "$(sem_tags "$r")")" "link campeão"
@@ -1659,13 +1684,13 @@ escolher() { curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "a
 r=$(escolher 111222333444)
 confere "$(tem 'Escolha uma das contas de anúncios da lista' "$r")" "conta fora da lista do login é recusada"
 r=$(escolher 587364236934346)
-confere "$(tem 'Conectado com o Facebook. Conta DRIVE DE PROJETOS conferida e salva. Este token também pode gerenciar anúncios' "$r")" "escolher a conta confere e salva o token do login"
+confere "$(tem 'Conectado com o Facebook. Conta PRODUTO EXEMPLO conferida e salva. Este token também pode gerenciar anúncios' "$r")" "escolher a conta confere e salva o token do login"
 confere "$(tem 'Pessoa Teste · pessoa.teste@example.com' "$r")" "a tela mostra quem conectou (nome e e-mail)"
 confere "$(tem 'Vence em [0-9/]*: conecte de novo antes disso' "$r")" "token de usuário mostra quando vence"
 confere "$(grep -q 'TokenGerenciaLongo' "$DADOS/config.php"; echo $?)" "o token longo (não o curto) fica na configuração"
 estado=$(conectar | grep -o 'state=[a-f0-9]*' | cut -d= -f2)
 r=$(concluir "code=codigo-bom&state=$estado")
-confere "$(tem 'Conectado com o Facebook. Conta DRIVE DE PROJETOS conferida e salva' "$r")" "conectar de novo usa a conta já salva, sem perguntar"
+confere "$(tem 'Conectado com o Facebook. Conta PRODUTO EXEMPLO conferida e salva' "$r")" "conectar de novo usa a conta já salva, sem perguntar"
 
 echo "Webhook da Meta (comentários e mensagens)"
 r=$(curl -s -b "$JAR" "$URL/meta-api.php")
@@ -1738,7 +1763,7 @@ confere "$([ "$ret" = "1" ]; echo $?)" "a retenção (LGPD) não apaga vendas: s
 (cd "$RAIZ" && "$PHP" $PHP_FLAGS -r '$arq = getenv("TRACK_DADOS") . DIRECTORY_SEPARATOR . "kiwify-falsa-vendas.json";
 $v = json_decode(file_get_contents($arq), true); $antiga = gmdate("Y-m-d\TH:i:s.000\Z", time() - 200 * 86400);
 $v[] = ["id" => "historico-1", "reference" => "RefHist1", "type" => "product", "parent_order_id" => null, "status" => "paid", "payment_method" => "pix",
-    "created_at" => $antiga, "updated_at" => $antiga, "approved_date" => $antiga, "product" => ["name" => "Drive de Projetos"], "payment" => ["charge_amount" => 6700, "net_amount" => 6000]];
+    "created_at" => $antiga, "updated_at" => $antiga, "approved_date" => $antiga, "product" => ["name" => "Produto Exemplo"], "payment" => ["charge_amount" => 6700, "net_amount" => 6000]];
 file_put_contents($arq, json_encode($v));
 require "lib/util.php"; require "lib/kiwify_api.php"; require "lib/meta_api.php";
 kiwify_historico_zerar(); meta_historico_zerar(); definir_ajuste("historico_tentativa", null);

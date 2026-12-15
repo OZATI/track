@@ -79,7 +79,7 @@ if (!$dims) { // teste de conexao: so o total
     $linhas = $prop === '111111111' ? [
         [[$hoje, 'www.site.test', '/index.html'], [60, 30]],
         [[$hoje, 'site.test', '/'], [30, 20]],
-        [[$ontem, 'site.test', '/drivedeprojetos/'], [50, 25]],
+        [[$ontem, 'site.test', '/oferta/'], [50, 25]],
     ] : [[[$hoje, 'app.site.test', '/'], [40, 10]]];
 } elseif ($dims === ['date', 'hostName', 'sessionSource', 'sessionMedium', 'sessionCampaignName']) {
     $linhas = $prop === '111111111' ? [

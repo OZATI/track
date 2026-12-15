@@ -14,7 +14,7 @@ $confere = function (bool $ok, string $o) use (&$saida) {
 // "Navegador": par de chaves e segredo de autenticacao
 [$pemUa, $uaPub] = push_novo_par();
 $auth = random_bytes(16);
-$texto = json_encode(['titulo' => 'Venda aprovada! | Drive de Projetos', 'corpo' => 'R$ 67,00 · Instagram · anúncio'], JSON_UNESCAPED_UNICODE);
+$texto = json_encode(['titulo' => 'Venda aprovada! | Produto Exemplo', 'corpo' => 'R$ 67,00 · Instagram · anúncio'], JSON_UNESCAPED_UNICODE);
 $corpo = push_cifrar($texto, b64u($uaPub), b64u($auth));
 
 // Decifra como o navegador faria

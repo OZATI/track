@@ -1,0 +1,92 @@
+// Confere o t.js sem navegador: nada antes do aceite, e limpeza na recusa.
+// Uso: node tests/consentimento.js
+'use strict';
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+const codigo = fs.readFileSync(__dirname + '/../t.js', 'utf8');
+const VID = 'a'.repeat(32);
+
+function pagina(antes = {}) {
+  const guarda = new Map(Object.entries(antes.localStorage || {}));
+  const pedidos = [], leituras = [], ouvintes = {};
+  const link = { tagName: 'A', textContent: 'Comprar', href: 'https://pay.kiwify.com.br/x?sck=' + (antes.sck || ''),
+    classList: { contains: () => false }, hasAttribute: () => false,
+    getAttribute() { return this.href; }, closest() { return this; } };
+  const document = {
+    currentScript: { src: 'https://track.exemplo.com.br/t.js' }, referrer: '',
+    querySelectorAll: () => [link],
+    addEventListener: (tipo, f) => (ouvintes[tipo] = ouvintes[tipo] || []).push(f),
+  };
+  const window = Object.assign({ fetch: true }, antes.window || {});
+  vm.runInNewContext(codigo, {
+    window, document, URL, location: { href: 'https://exemplo.com.br/oferta/?utm_source=x' },
+    localStorage: {
+      getItem: (k) => { leituras.push(k); return guarda.has(k) ? guarda.get(k) : null; },
+      setItem: (k, v) => guarda.set(k, v), removeItem: (k) => guarda.delete(k),
+    },
+    fetch: (url, op) => {
+      pedidos.push(JSON.parse(op.body));
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, vid: VID }) });
+    },
+  });
+  const disparar = (tipo, ev) => (ouvintes[tipo] || []).forEach((f) => f(ev));
+  return {
+    window, guarda, pedidos, leituras, link,
+    clicar: () => { disparar('pointerdown', { target: link }); disparar('click', { target: link }); },
+    sinal: (v) => disparar('trk:consentimento', { detail: v }),
+  };
+}
+const espera = () => new Promise((r) => setTimeout(r, 0));
+const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.consentimento);
+
+(async () => {
+  // Sem resposta: nem pedido, nem identificador (lido ou gravado), nem sck
+  let p = pagina({ window: { trkQueue: [{ evento: 'Secao', detalhe: 'preco' }] } });
+  p.clicar();
+  p.window.trk('VSL_Play');
+  await espera();
+  assert.deepStrictEqual([p.pedidos.length, p.leituras.length, p.guarda.size], [0, 0, 0]);
+  assert.strictEqual(p.link.href, 'https://pay.kiwify.com.br/x?sck=');
+  for (const v of ['true', 1, {}, null]) p.sinal(v);
+  assert.strictEqual(p.pedidos.length, 0);
+
+  // Aceite depois: so o PageView (o que veio antes e descartado), e ai os cliques
+  p.sinal(true);
+  p.sinal(true);
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView']);
+  assert.strictEqual(p.pedidos[0].consentimento, true);
+  assert.strictEqual(p.guarda.get('trk_vid'), VID);
+  assert.ok(p.link.href.endsWith('sck=trk_' + VID));
+  p.clicar();
+  assert.deepStrictEqual(nomes(p), ['PageView', 'CliqueCheckout']);
+
+  // Retirada: apaga identificador e sck, avisa o servidor uma vez e para de medir
+  await espera();
+  p.sinal(false);
+  p.clicar();
+  p.window.trk('VSL_50');
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView', 'CliqueCheckout', 'consentimento:false']);
+  assert.strictEqual(p.guarda.size, 0);
+  assert.ok(!p.link.href.includes('trk_'));
+
+  // Aceite dado antes de o t.js carregar: a fila da pagina vale
+  p = pagina({ window: { trkConsent: true, trkQueue: [{ evento: 'Secao', detalhe: 'preco' }] } });
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView', 'Secao']);
+
+  // Aceite retirado com o pedido ainda no ar: a resposta nao regrava o identificador
+  p = pagina({ window: { trkConsent: true } });
+  p.sinal(false);
+  await espera();
+  assert.strictEqual(p.guarda.size, 0);
+
+  // Quem so recusou nao gera pedido nenhum; um sck que nao e do painel fica
+  p = pagina({ window: { trkConsent: false }, sck: 'outro' });
+  assert.strictEqual(p.pedidos.length, 0);
+  assert.ok(p.link.href.endsWith('sck=outro'));
+
+  console.log('consentimento.js: ok');
+})().catch((e) => { console.error(e); process.exit(1); });

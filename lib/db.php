@@ -232,8 +232,8 @@ function track_migrar(PDO $pdo): void
             SQL);
     }
     if ($versao < 11) {
-        // Pagina com e sem a barra do fim era contada como duas ("/drivedeprojetos/" e
-        // "/drivedeprojetos"): os eventos ja gravados passam para o caminho sem barra, como o
+        // Pagina com e sem a barra do fim era contada como duas ("/oferta/" e
+        // "/oferta"): os eventos ja gravados passam para o caminho sem barra, como o
         // coletar.php grava agora (pagina_normal)
         track_migrar_para($pdo, 11, <<<'SQL'
             UPDATE eventos SET pagina = substr(pagina, 1, length(pagina) - 10) WHERE pagina LIKE '%/index.html';

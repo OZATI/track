@@ -1,6 +1,6 @@
 /* Casca dos painéis do Track: lateral da seção (244 px, ao lado do trilho de 80 px do admin) e barra de topo com voltar, início e trilha.
    Fonte única da interface (o CMS do site consome esta cópia por scripts/copiar-para.sh, sem tokens duplicados). Origem do desenho: a lateral e
-   a barra de topo do CMS no ar (admin.engdesk.pro, 16/11/2026). Só a composição da referência; cores, ícones e textos são nossos.
+   a barra de topo do CMS no ar (admin.exemplo.com.br, 16/11/2026). Só a composição da referência; cores, ícones e textos são nossos.
    Markup: lib/casca.php (casca_lateral, casca_topo). Comportamento: casca.js. Sem JavaScript os grupos abrem e fecham (details) e os links valem.
    Cor só por variável: as do admin (--lateral, --fundo, --linha, --texto, --suave, --marca, --realce, --hover, --cartao, --sombra) e os tokens
    --cas-* logo abaixo, que são o único lugar com cor fixa (a lateral é escura em qualquer tema).

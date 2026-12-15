@@ -1,7 +1,7 @@
 <?php
 // Casca dos paineis (lateral da secao, barra de topo e pesquisa Ctrl K): o componente do padrao de interface
 // dos paineis (guia interno de interface dos paineis, 15/11/2026). Escrito a partir da lateral e da barra de topo do
-// CMS no ar (admin.engdesk.pro); o Track e a fonte e o CMS passa a consumir esta copia (scripts/copiar-para.sh), sem tokens duplicados.
+// CMS no ar (admin.exemplo.com.br); o Track e a fonte e o CMS passa a consumir esta copia (scripts/copiar-para.sh), sem tokens duplicados.
 //   lib/casca.php  markup (este arquivo)     lib/casca.css  desenho, so por variavel     casca.js  Ctrl K, recolher, voltar
 // O CSS vai inline (casca_css), como o admin_css_base(): a lib/ inteira e copiada, sem arquivo novo na raiz para a copia levar.
 // Largura >= 1000 px: a lateral e a barra de topo; abaixo disso as abas do painel (.abas) e a barra do polegar, como antes.
@@ -452,7 +452,7 @@ function casca_utm_filtro(): ?array
         $dom = (string)$f['dominio'];
         $o['selects'][] = ['nome' => 'dominio', 'rotulo' => 'Site', 'dica' => 'O site em que a visita aconteceu (onde o t.js do painel está instalado). Todos os sites: soma tudo. Vale para tráfego, conferência, vendas, visitantes e eventos.',
             'opcoes' => ['' => 'Todos os sites'] + array_combine($g['dominios'], $g['dominios']), 'valor' => $dom, 'reinicia' => 'pagina'];
-        $o['selects'][] = ['nome' => 'pagina', 'rotulo' => 'Página', 'dica' => 'Uma página do site escolhido (/drivedeprojetos e /drivedeprojetos/ são a mesma). Escolha um site para ver as páginas dele.',
+        $o['selects'][] = ['nome' => 'pagina', 'rotulo' => 'Página', 'dica' => 'Uma página do site escolhido (/oferta e /oferta/ são a mesma). Escolha um site para ver as páginas dele.',
             'opcoes' => ['' => $dom === '' ? 'Escolha um site antes' : 'Todas as páginas'] + array_combine($g['paginas'], $g['paginas']), 'valor' => (string)$f['pagina'], 'desabilitado' => $dom === ''];
     }
     if ($comProduto) {

@@ -29,7 +29,8 @@ function pag_capi_enviar(array $cfg, array $payload): bool
 
 function pag_capi_processar(PDO $db, array $cfg, ?callable $send = null): int
 {
-    if (empty($cfg['meta_token']) || empty($cfg['meta_pixel']) || empty($cfg['meta_version'])) return 0;
+    // Sem o endereco do site ('origem') nao envia: nao ha valor padrao que sirva a outra loja
+    if (empty($cfg['meta_token']) || empty($cfg['meta_pixel']) || empty($cfg['meta_version']) || empty($cfg['origem'])) return 0;
     // Homologação só envia ao Test Events, nunca ao relatório real.
     if (($cfg['ambiente']??'teste') !== 'producao' && empty($cfg['meta_test_code'])) return 0;
     $s = $db->prepare("SELECT e.*, p.* FROM csh_capi e JOIN csh_pedidos p ON p.id=e.pedido
@@ -42,7 +43,7 @@ function pag_capi_processar(PDO $db, array $cfg, ?callable $send = null): int
         if (!$claim->rowCount()) continue;
         $b = $db->prepare('SELECT * FROM csh_compradores WHERE pedido=?'); $b->execute([$row['id']]);
         $buyer = $b->fetch(PDO::FETCH_ASSOC); if (!$buyer) continue;
-        $payload = pag_capi_payload($row,$buyer,(int)$row['evento_em'],$cfg['origem']??'https://engdesk.pro');
+        $payload = pag_capi_payload($row,$buyer,(int)$row['evento_em'],$cfg['origem']);
         if (!empty($cfg['meta_test_code'])) $payload['test_event_code']=$cfg['meta_test_code'];
         if (($send ?? 'pag_capi_enviar')($cfg,$payload)) {
             $db->prepare('UPDATE csh_capi SET enviado=1 WHERE pedido=?')->execute([$row['id']]); $sent++;

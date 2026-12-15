@@ -58,7 +58,7 @@ $p = push_prefs($usuario);
 $aparelhos = push_aparelhos($usuario);
 $cronUltimo = ajuste('cron_ultimo');
 $cronVivo = $cronUltimo && strtotime($cronUltimo . ' UTC') >= time() - 20 * 60;
-$exemplo = ['pedido' => 'exemplo', 'produto' => 'Drive de Projetos 2.0', 'valor' => 6700, 'pagamento' => 'pix',
+$exemplo = ['pedido' => 'exemplo', 'produto' => 'Produto Exemplo 2.0', 'valor' => 6700, 'pagamento' => 'pix',
     'utm_source' => 'MetaAds', 'utm_medium' => 'conjunto|111', 'utm_term' => 'Instagram_Reels', 'utm_campaign' => 'TL 1|120120'];
 $previaVenda = push_msg_venda($exemplo, 'aprovada', ['aprovadas' => true] + $p);
 $previaRelatorio = push_com_nome(relatorio_msg(['fat' => 71062, 'vendas' => 9, 'gasto' => 29815, 'imposto' => 3623, 'lucro' => 37624, 'roi' => 2.13], $p['relatorio_padrao'], 23), $p);
@@ -133,7 +133,7 @@ abas_painel('configuracoes');
       <h2><?= com_info('Antes × depois (Marco de mudança)', 'Data de uma mudança importante no site ou na oferta para comparar os resultados antes e depois no Resumo.') ?></h2>
       <input type="hidden" name="csrf" value="<?= e(token_csrf()) ?>"><input type="hidden" name="acao" value="marco">
       <label class="cfg-campo"><span>Data da mudança</span><input type="date" name="data_mudanca" value="<?= e($dataMudanca) ?>" placeholder="AAAA-MM-DD"></label>
-      <label class="cfg-campo"><span>O que mudou</span><input type="text" name="o_que_mudou" maxlength="100" value="<?= e($oQueMudou) ?>" placeholder="Ex.: VSL removida da /drivedeprojetos/"></label>
+      <label class="cfg-campo"><span>O que mudou</span><input type="text" name="o_que_mudou" maxlength="100" value="<?= e($oQueMudou) ?>" placeholder="Ex.: VSL removida da /oferta/"></label>
       <button type="submit">Salvar marco</button>
     </form>
   </div>

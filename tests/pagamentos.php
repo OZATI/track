@@ -88,7 +88,7 @@ $send = function($cfg,$payload) use (&$capiCalls) {
     check(!str_contains(json_encode($payload),'teste@example'),'Purchase sem PII em texto');
     return true;
 };
-$capiCfg=['meta_token'=>'teste','meta_pixel'=>'123','meta_version'=>'v23.0','ambiente'=>'teste'];
+$capiCfg=['meta_token'=>'teste','meta_pixel'=>'123','meta_version'=>'v23.0','ambiente'=>'teste','origem'=>'https://exemplo.com.br'];
 check(pag_capi_processar($db,$capiCfg,$send)===0,'Teste sem código não polui Meta');
 $capiCfg['meta_test_code']='TEST123';
 check(pag_capi_processar($db,$capiCfg,$send)===1,'Outbox envia aprovado');

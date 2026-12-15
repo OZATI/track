@@ -15,7 +15,7 @@ const TABLER_CSS = 'vendor/tabler/1.7.4/dist/css/tabler.min.css?v=1.7.4';
 
 // CSS do admin inteiro, que o painel UTM e o CMS usam iguais: as cores do tema (claro, escuro,
 // pretao ou a cor escolhida, lib/tema.php), a altura dos botoes e campos, as barras de rolagem,
-// a barra lateral (paineis e conta), a aparencia e a foto. O CMS (admin/index.php no engdesk)
+// a barra lateral (paineis e conta), a aparencia e a foto. O CMS (admin/index.php do site)
 // imprime este CSS antes do proprio, que usa estas variaveis.
 function admin_css_base(): string
 {
@@ -241,7 +241,7 @@ function admin_css_base(): string
 }
 @media (max-width:760px) and (pointer:coarse){ .lateral-paineis a, .lateral .lateral-conta .conta-icone, .lateral .tema-menu > summary{ min-height:52px; } }
 /* Barra do polegar no celular (componente do nucleo desde 10/11/2026): as secoes do painel aberto, 4 e
-   "Mais". O UTM (abas_painel) e o CMS do site (cms_nav no engdesk) usam a mesma. */
+   "Mais". O UTM (abas_painel) e o CMS do site (cms_nav no CMS do site) usam a mesma. */
 .nav-celular{ display:none; }
 @media (max-width:760px){
   body:has(.nav-celular){ padding-bottom:calc(66px + env(safe-area-inset-bottom)); }
@@ -320,7 +320,7 @@ function admin_lateral(string $aqui = 'utm', ?string $utm = null, ?string $cms =
     $h .= function_exists('grade_lapis_html') ? grade_lapis_html() : '';
     // Um lugar e um sentido para cada coisa (10/11/2026, pedido do Kenio: o botao repetido e o Guia que levava
     // "para outro local ruim"):
-    // - Guia (quando o site tem um, ex.: admin.engdesk.pro/guia): abre o guia NA PARTE desta tela (?de=painel:aba)
+    // - Guia (quando o site tem um, ex.: admin.exemplo.com.br/guia): abre o guia NA PARTE desta tela (?de=painel:aba)
     //   e o guia mostra o Voltar para ela (?volta=). Saiu das abas do UTM e do menu do CMS;
     // - a engrenagem so aparece no painel que tem configuracoes proprias (o UTM) e leva a elas;
     // - a foto e sempre Minha conta (foto, senha, usuarios e sair).

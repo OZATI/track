@@ -54,7 +54,7 @@ function data_local(?string $utc, string $formato = 'd/m H:i:s'): string
 }
 
 // Caminho da pagina como o painel guarda: minusculas, sem "/index.html" e sem a barra do fim
-// ("/drivedeprojetos/" e "/drivedeprojetos" sao a mesma pagina). A raiz continua "/".
+// ("/oferta/" e "/oferta" sao a mesma pagina). A raiz continua "/".
 function pagina_normal(string $caminho): string
 {
     $p = strtolower($caminho);
@@ -257,7 +257,7 @@ function aparelho(string $ua): array
     return [$dispositivo, $sistema, $navegador];
 }
 
-// "Mesmo site" = mesmo dominio registravel (engdesk.pro e track.engdesk.pro).
+// "Mesmo site" = mesmo dominio registravel (exemplo.com.br e track.exemplo.com.br).
 // Cookie de mesmo site o Safari aceita; de site diferente, bloqueia.
 function dominio_registravel(string $host): string
 {

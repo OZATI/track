@@ -1,12 +1,21 @@
 <?php
 // Recebe os eventos das paginas de venda (enviados pelo t.js).
 //
+// Consentimento (LGPD): sem "consentimento": true no pedido, nada e gravado: nem cookie,
+// nem visitante, nem evento, nem contagem anonima. Com false, o cookie trk_vid e apagado.
+// (O limite de pedidos, abaixo, guarda o IP da conexao contra abuso, apagado na limpeza apos 24h.)
+//
 // Identidade do visitante: cookie trk_vid gravado por ESTE servidor. Quando a pagina
-// e do mesmo site do painel (engdesk.pro -> track.engdesk.pro), o cookie vale para o
+// e do mesmo site do painel (exemplo.com.br -> track.exemplo.com.br), o cookie vale para o
 // dominio inteiro e o Safari nao o apaga. Para sites diferentes, o t.js guarda o id no
 // navegador e manda junto (o Safari pode apagar em 7 dias).
 
 require __DIR__ . '/lib/util.php';
+
+// Lista fechada: o que o t.js e as paginas mandam. Nome fora dela e recusado. Quem instala
+// o painel pode somar nomes proprios em 'eventos_extras' no config.php.
+const EVENTOS_CONHECIDOS = ['PageView', 'CliqueCheckout', 'WhatsApp', 'Botao', 'BioClique', 'Secao',
+    'VSL_Play', 'VSL_25', 'VSL_50', 'VSL_75', 'VSL_Pitch', 'VSL_100'];
 
 header('Cache-Control: no-store');
 $cfg = track_config();
@@ -39,15 +48,37 @@ if (!is_array($corpo)) {
     responder_json(400, ['ok' => false]);
 }
 
+$hostOrigem = strtolower((string)parse_url($origem, PHP_URL_HOST));
+$hostPainel = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
+$mesmoSite = $hostPainel !== '' && dominio_registravel($hostPainel) === dominio_registravel($hostOrigem);
+$opcoes = [
+    'expires' => time() + 180 * 86400,
+    'path' => '/',
+    'secure' => https(),
+    'httponly' => true,
+    'samesite' => 'Lax',
+];
+if ($mesmoSite && filter_var($hostPainel, FILTER_VALIDATE_IP) === false && str_contains($hostPainel, '.')) {
+    $opcoes['domain'] = '.' . dominio_registravel($hostPainel);
+}
+
+// Antes de ler qualquer outra coisa do pedido: so segue quem aceitou (o true literal)
+$consentimento = $corpo['consentimento'] ?? null;
+if ($consentimento !== true) {
+    if ($consentimento === false && isset($_COOKIE['trk_vid'])) {
+        setcookie('trk_vid', '', ['expires' => 1] + $opcoes);
+    }
+    responder_json(200, ['ok' => true, 'gravado' => false]);
+}
+
 $nome = texto($corpo['evento'] ?? '', 60);
-if (!preg_match('/^[A-Za-z][A-Za-z0-9_:\-]{0,59}$/', $nome)) {
-    responder_json(400, ['ok' => false]);
+if (!in_array($nome, [...EVENTOS_CONHECIDOS, ...array_values((array)($cfg['eventos_extras'] ?? []))], true)) {
+    responder_json(400, ['ok' => false, 'erro' => 'evento desconhecido']);
 }
 
 // A pagina informada tem de ser do mesmo dominio que fez o pedido (Origin)
 $url = texto($corpo['url'] ?? '', 800);
 $hostUrl = strtolower((string)parse_url($url, PHP_URL_HOST));
-$hostOrigem = strtolower((string)parse_url($origem, PHP_URL_HOST));
 if ($hostUrl === '' || $hostUrl !== $hostOrigem) {
     responder_json(400, ['ok' => false]);
 }
@@ -80,18 +111,6 @@ if (!preg_match('/^[a-f0-9]{32}$/', $vid)) {
     $vid = bin2hex(random_bytes(16));
 }
 
-$hostPainel = strtolower(preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''));
-$mesmoSite = $hostPainel !== '' && dominio_registravel($hostPainel) === dominio_registravel($dominio);
-$opcoes = [
-    'expires' => time() + 180 * 86400,
-    'path' => '/',
-    'secure' => https(),
-    'httponly' => true,
-    'samesite' => 'Lax',
-];
-if ($mesmoSite && filter_var($hostPainel, FILTER_VALIDATE_IP) === false && str_contains($hostPainel, '.')) {
-    $opcoes['domain'] = '.' . dominio_registravel($hostPainel);
-}
 setcookie('trk_vid', $vid, $opcoes);
 
 [$dispositivo, $sistema, $navegador] = aparelho(texto($_SERVER['HTTP_USER_AGENT'] ?? '', 500));

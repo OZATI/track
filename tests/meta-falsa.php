@@ -4,9 +4,9 @@
 //
 //   token TokenLeitura...   -> so ads_read
 //   token TokenGerencia...  -> ads_read + ads_management (aceito, com aviso)
-//   token TokenInstagram... -> ads_read + permissoes do Instagram; a pagina tem o @engdesk,
+//   token TokenInstagram... -> ads_read + permissoes do Instagram; a pagina tem o @lojaexemplo,
 //                              e as consultas do Instagram vao para tests/instagram-falsa.php
-//   conta 587364236934346   -> DRIVE DE PROJETOS; outra conta -> erro 100
+//   conta 587364236934346   -> PRODUTO EXEMPLO; outra conta -> erro 100
 //
 // Conectar com Facebook (meta-conectar.php), com o app ficticio 1234567890 e a chave secreta
 // abaixo: o codigo "codigo-bom" vira um token curto (TokenGerenciaCurto...), que troca pelo
@@ -127,7 +127,7 @@ if ($rota === '/graph/me' && strpos($token, 'TokenGerenciaLongo') === 0) {
 }
 if ($rota === '/graph/me/adaccounts') {
     echo json_encode(['data' => [
-        ['account_id' => '587364236934346', 'id' => 'act_587364236934346', 'name' => 'DRIVE DE PROJETOS'],
+        ['account_id' => '587364236934346', 'id' => 'act_587364236934346', 'name' => 'PRODUTO EXEMPLO'],
         ['account_id' => '999888777666', 'id' => 'act_999888777666', 'name' => 'OUTRA CONTA'],
     ]]);
     exit;
@@ -151,9 +151,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && preg_match('~^/graph/(\d+)$
     exit;
 }
 if ($rota === '/graph/me/accounts') {
-    $pagina = ['id' => '300300', 'name' => 'EngDesk', 'access_token' => 'TokenPagina' . str_repeat('P', 40)];
+    $pagina = ['id' => '300300', 'name' => 'Exemplo', 'access_token' => 'TokenPagina' . str_repeat('P', 40)];
     if ($comInstagram) {
-        $pagina['instagram_business_account'] = ['id' => '17841400000000000', 'username' => 'engdesk'];
+        $pagina['instagram_business_account'] = ['id' => '17841400000000000', 'username' => 'lojaexemplo'];
     }
     echo json_encode(['data' => [$pagina]]);
     exit;
@@ -187,7 +187,7 @@ if ($rota === '/graph/me/permissions') {
     exit;
 }
 if ($rota === '/graph/act_587364236934346') {
-    echo json_encode(['name' => 'DRIVE DE PROJETOS', 'currency' => 'BRL', 'account_status' => 1, 'id' => 'act_587364236934346']);
+    echo json_encode(['name' => 'PRODUTO EXEMPLO', 'currency' => 'BRL', 'account_status' => 1, 'id' => 'act_587364236934346']);
     exit;
 }
 // Criativo e previa do gestor (lib/meta_criativo.php)
