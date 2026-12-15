@@ -3,7 +3,7 @@
 //
 // Consentimento (LGPD): sem "consentimento": true no pedido, nada e gravado: nem cookie,
 // nem visitante, nem evento, nem contagem anonima. Com false, o cookie trk_vid e apagado.
-// (O limite de pedidos, abaixo, guarda o IP da conexao contra abuso, apagado na limpeza apos 24h.)
+// (O limite de pedidos, abaixo, guarda um HMAC do IP contra abuso, apagado pelo cron depois de 24h.)
 //
 // Identidade do visitante: cookie trk_vid gravado por ESTE servidor. Quando a pagina
 // e do mesmo site do painel (exemplo.com.br -> track.exemplo.com.br), o cookie vale para o
@@ -14,6 +14,12 @@ require __DIR__ . '/lib/util.php';
 
 // Lista fechada: o que o t.js e as paginas mandam. Nome fora dela e recusado. Quem instala
 // o painel pode somar nomes proprios em 'eventos_extras' no config.php.
+// E-mail que veio numa etiqueta ou num caminho nao e gravado
+function sem_email(string $v): string
+{
+    return preg_replace('~[^\s@/?&=]+(?:@|%40)[^\s@/?&=]+\.[^\s@/?&=]+~iu', '[email]', $v) ?? '';
+}
+
 const EVENTOS_CONHECIDOS = ['PageView', 'CliqueCheckout', 'WhatsApp', 'Botao', 'BioClique', 'Secao',
     'WebMCP', 'VSL_Play', 'VSL_25', 'VSL_50', 'VSL_75', 'VSL_Pitch', 'VSL_100'];
 
@@ -39,7 +45,7 @@ if (!$cfg) {
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$permitida) {
     responder_json(403, ['ok' => false]);
 }
-if (!dentro_do_limite('coleta:' . ip_conexao(), 240, 60)) {
+if (!dentro_do_limite('coleta:' . ip_para_limite(), 240, 60)) {
     responder_json(429, ['ok' => false]);
 }
 
@@ -89,23 +95,33 @@ $pagina = mb_substr(pagina_normal((string)parse_url($url, PHP_URL_PATH)), 0, 200
 $utms = [];
 $recebidas = is_array($corpo['utms'] ?? null) ? $corpo['utms'] : [];
 foreach (['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as $k) {
-    $v = texto($recebidas[$k] ?? '', 300);
+    $v = sem_email(texto($recebidas[$k] ?? '', 300));
     $utms[$k] = $v === '' ? null : $v;
 }
 
-// De onde veio: so dominio e caminho, sem os parametros (podem ter dado pessoal)
+// De onde veio: de outro site, so o dominio (o caminho pode ter e-mail ou token); do proprio
+// site, dominio e caminho. Parametros nunca.
 $ref = texto($corpo['referrer'] ?? '', 800);
 $referrer = null;
 if ($ref !== '' && ($h = parse_url($ref, PHP_URL_HOST))) {
-    $referrer = mb_substr(strtolower($h) . (string)parse_url($ref, PHP_URL_PATH), 0, 300);
+    $h = strtolower($h);
+    $interno = dominio_registravel($h) === dominio_registravel($hostUrl);
+    $referrer = mb_substr(sem_email($h . ($interno ? (string)parse_url($ref, PHP_URL_PATH) : '')), 0, 300);
 }
 
 $detalhe = texto($corpo['detalhe'] ?? '', 200);
-// WebMCP: so o nome da ferramenta chamada. Frase, argumento ou e-mail nao passam.
+// WebMCP: lista fechada, os nomes das ferramentas do site em 'webmcp_ferramentas' no config.php
 if ($nome === 'WebMCP') {
     $detalhe = $corpo['detalhe'] ?? null;
-    if (!is_string($detalhe) || !preg_match('/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/D', $detalhe)) {
+    if (!is_string($detalhe) || !in_array($detalhe, (array)($cfg['webmcp_ferramentas'] ?? []), true)) {
         responder_json(400, ['ok' => false, 'erro' => 'ferramenta invalida']);
+    }
+}
+// Secao: so um nome curto (letras, numeros, _ e -), sem frase, e-mail ou numero de documento
+if ($nome === 'Secao') {
+    $detalhe = $corpo['detalhe'] ?? null;
+    if (!is_string($detalhe) || !preg_match('/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,59}$/uD', $detalhe) || preg_match('/\d{6}/', $detalhe)) {
+        responder_json(400, ['ok' => false, 'erro' => 'secao invalida']);
     }
 }
 

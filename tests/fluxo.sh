@@ -1954,13 +1954,38 @@ confere "$(tem '<td>listCrew</td>' "$r")" "aba Navegação mostra a ferramenta W
 code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/index.php?aba=navegacao")
 confere "$([ "$code" = "302" ]; echo $?)" "aba Navegação exige login ($code)"
 
-# WebMCP pelo coletor: só o nome da ferramenta, e só com aceite
+# WebMCP pelo coletor: só ferramenta da lista do config, e só com aceite
 mcp() { curl -s -H "Origin: http://site.test" -H "X-Forwarded-For: 177.10.20.30" --data "{\"consentimento\":$1,\"evento\":\"WebMCP\",\"detalhe\":$2,\"url\":\"http://site.test/nav-mcp/\"}" "$URL/coletar.php"; }
-confere "$(tem '"vid":"[a-f0-9]*"' "$(mcp true '"searchSite"')")" "WebMCP com o nome da ferramenta é aceito"
+confere "$(tem 'ferramenta invalida' "$(mcp true '"searchSite"')")" "WebMCP sem lista no config é recusado"
+# shellcheck disable=SC2086
+"$PHP" $PHP_FLAGS -r '$f = getenv("TRACK_DADOS") . "/config.php"; $c = require $f; $c["webmcp_ferramentas"] = ["searchSite", "listCrew"]; file_put_contents($f, "<?php\nreturn " . var_export($c, true) . ";\n");'
+sleep 3
+confere "$(tem '"vid":"[a-f0-9]*"' "$(mcp true '"searchSite"')")" "WebMCP com ferramenta da lista é aceito"
+confere "$(tem 'ferramenta invalida' "$(mcp true '"MariaSouza"')")" "WebMCP com nome fora da lista é recusado"
 confere "$(tem 'ferramenta invalida' "$(mcp true '"searchSite joao@exemplo.com"')")" "WebMCP com texto além do nome é recusado"
 confere "$(tem 'ferramenta invalida' "$(mcp true '{"q":"texto digitado"}')")" "WebMCP com argumentos é recusado"
 confere "$(tem 'ferramenta invalida' "$(mcp true '"joao@exemplo.com"')")" "WebMCP com e-mail é recusado"
 confere "$(tem '"gravado":false' "$(mcp false '"listCrew"')")" "WebMCP sem aceite não grava"
+
+# Secao, referrer e UTM: sem e-mail, documento ou token
+sec() { curl -s -H "Origin: http://site.test" --data "{\"consentimento\":true,\"evento\":\"Secao\",\"detalhe\":\"$1\",\"url\":\"http://site.test/nav-secao/\"}" "$URL/coletar.php"; }
+confere "$(tem '"ok":true' "$(sec 'preço-2')")" "Secao com nome curto é aceita"
+confere "$(tem 'secao invalida' "$(sec 'joao@exemplo.com')")" "Secao com e-mail é recusada"
+confere "$(tem 'secao invalida' "$(sec 'Maria Souza')")" "Secao com frase é recusada"
+confere "$(tem 'secao invalida' "$(sec 'cpf-12345678909')")" "Secao com número de documento é recusada"
+limpo() { # pagina referrer utm_content
+  curl -s -o /dev/null -H "Origin: http://site.test" --data "{\"consentimento\":true,\"evento\":\"PageView\",\"url\":\"http://site.test/$1/\",\"referrer\":\"$2\",\"utms\":{\"utm_content\":\"$3\"}}" "$URL/coletar.php"
+  # shellcheck disable=SC2086
+  (cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $s = track_db()->prepare("SELECT COALESCE(referrer, \"\") || \"|\" || COALESCE(utm_content, \"\") FROM eventos WHERE pagina = ? ORDER BY id DESC LIMIT 1"); $s->execute(["/" . $argv[1]]); echo $s->fetchColumn();' -- "$1")
+}
+nv=$(limpo nav-ref-fora "https://outro.example/u/joao@exemplo.com/reset/abc123?t=1" "lista joao@exemplo.com")
+confere "$([ "$nv" = "outro.example|lista [email]" ]; echo $?)" "referrer de outro site fica só com o domínio, e e-mail na UTM é mascarado ($nv)"
+nv=$(limpo nav-ref-dentro "http://site.test/precos?x=1" "bio")
+confere "$([ "$nv" = "site.test/precos|bio" ]; echo $?)" "referrer do próprio site mantém o caminho, sem parâmetros ($nv)"
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $db = track_db();
+echo valor($db, "SELECT COUNT(*) FROM limites WHERE chave LIKE \"coleta:%\" AND (chave LIKE \"%.%\" OR chave LIKE \"coleta:%:%\")"), "|", valor($db, "SELECT COUNT(*) > 0 FROM limites WHERE chave LIKE \"coleta:%\"");')
+confere "$([ "$nv" = "0|1" ]; echo $?)" "o limite de pedidos não guarda o IP, só o HMAC ($nv)"
 
 # 'guardar_ip' => false: visitante e evento sem IP
 # shellcheck disable=SC2086

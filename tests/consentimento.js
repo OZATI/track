@@ -18,7 +18,8 @@ function pagina(antes = {}) {
     querySelectorAll: (s) => (s === '[data-trk-secao]' ? antes.secoes || [] : [link]),
     addEventListener: (tipo, f) => (ouvintes[tipo] = ouvintes[tipo] || []).push(f),
   };
-  const window = Object.assign({ fetch: true }, antes.window || {});
+  const window = Object.assign({ fetch: true,
+    addEventListener: (tipo, f) => (ouvintes[tipo] = ouvintes[tipo] || []).push(f) }, antes.window || {});
   vm.runInNewContext(codigo, {
     window, document, URL, location: { href: 'https://exemplo.com.br/oferta/?utm_source=x' },
     localStorage: {
@@ -32,7 +33,7 @@ function pagina(antes = {}) {
   });
   const disparar = (tipo, ev) => (ouvintes[tipo] || []).forEach((f) => f(ev));
   return {
-    window, guarda, pedidos, leituras, link,
+    window, guarda, pedidos, leituras, link, disparar,
     clicar: () => { disparar('pointerdown', { target: link }); disparar('click', { target: link }); },
     sinal: (v) => disparar('trk:consentimento', { detail: v }),
   };
@@ -72,8 +73,9 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
   assert.strictEqual(p.guarda.size, 0);
   assert.ok(!p.link.href.includes('trk_'));
 
-  // Aceite dado antes de o t.js carregar: a fila da pagina vale
-  p = pagina({ window: { trkConsent: true, trkQueue: [{ evento: 'Secao', detalhe: 'preco' }] } });
+  // Fila da pagina: so o que foi carimbado com o aceite; o que entrou antes dele nao vai
+  p = pagina({ window: { trkConsent: true, trkQueue: [{ evento: 'VSL_Play', aceito: false }, { evento: 'WhatsApp' },
+    { evento: 'Secao', detalhe: 'preco', aceito: true }] } });
   await espera();
   assert.deepStrictEqual(nomes(p), ['PageView', 'Secao']);
 
@@ -81,7 +83,45 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
   p = pagina({ window: { trkConsent: true } });
   p.sinal(false);
   await espera();
+  await espera();
   assert.strictEqual(p.guarda.size, 0);
+  // e, como a resposta regravou o cookie, o pedido de apagar sai de novo
+  assert.deepStrictEqual(nomes(p), ['PageView', 'consentimento:false', 'consentimento:false']);
+
+  // Recusa pelo aviso com o localStorage vazio: o cookie pode estar vivo, o pedido sai
+  p = pagina();
+  p.sinal(false);
+  assert.deepStrictEqual(nomes(p), ['consentimento:false']);
+
+  // Recusa em outra aba (chave removida ou esvaziada): esta para de enviar e tira o sck
+  for (const ev of [{ key: 'trk_vid', newValue: null }, { key: 'trk_vid', newValue: '' }, { key: null }]) {
+    p = pagina({ window: { trkConsent: true } });
+    await espera();
+    assert.ok(p.link.href.includes('trk_'));
+    p.disparar('storage', ev);
+    p.clicar();
+    p.window.trk('VSL_50');
+    assert.deepStrictEqual(nomes(p), ['PageView']);
+    assert.ok(!p.link.href.includes('trk_'));
+  }
+  // Chave de outro assunto, ou identificador gravado por outra aba: segue medindo
+  p = pagina({ window: { trkConsent: true } });
+  await espera();
+  p.disparar('storage', { key: 'outra', newValue: null });
+  p.disparar('storage', { key: 'trk_vid', newValue: VID });
+  p.window.trk('VSL_50');
+  assert.deepStrictEqual(nomes(p), ['PageView', 'VSL_50']);
+
+  // Voltar do navegador: pagina restaurada depois de uma recusa nao envia mais
+  p = pagina({ window: { trkConsent: true } });
+  await espera();
+  p.disparar('pageshow', { persisted: true });
+  p.window.trk('VSL_25');
+  await espera();
+  p.guarda.clear();
+  p.disparar('pageshow', { persisted: true });
+  p.window.trk('VSL_50');
+  assert.deepStrictEqual(nomes(p), ['PageView', 'VSL_25']);
 
   // Quem so recusou nao gera pedido nenhum; um sck que nao e do painel fica
   p = pagina({ window: { trkConsent: false }, sck: 'outro' });

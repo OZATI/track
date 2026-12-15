@@ -25,6 +25,7 @@ if (!track_config()) {
     exit(1);
 }
 definir_ajuste('cron_ultimo', agora_utc());
+limpar_limites();
 $forcada = null;
 foreach ($argv as $a) {
     if (preg_match('/^--hora=(\d{1,2})$/', $a, $m)) {

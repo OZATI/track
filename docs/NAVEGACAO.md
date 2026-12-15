@@ -6,10 +6,10 @@ A aba **Navegação** responde: de onde vêm as visitas (busca, IA, redes, campa
 
 - Só entra o que o `t.js` mandou **depois do aceite**. Quem não respondeu ou recusou não aparece.
 - **Visita**: páginas vistas pelo mesmo visitante, no mesmo site, sem parar por mais de 30 minutos.
-- **Origem**: calculada no servidor, na hora de abrir a aba (`lib/navegacao.php`), pelo `utm_source` e pelo site de onde a pessoa veio, na primeira página da visita. Não há coluna nova nem migração: os eventos antigos já entram classificados.
-- **Rolagem**: marque a seção com `data-trk-secao="nome"`. O `t.js` manda o evento `Secao` uma vez por carregamento, quando ela chega aos 60% de cima da tela.
-- **WebMCP**: evento `WebMCP` com o **nome da ferramenta**. O `coletar.php` recusa qualquer detalhe que não seja um nome (letras, números, `_`, `.`, `-`, até 64 caracteres), então argumento, frase ou e-mail não passam.
-- **IP**: com `'guardar_ip' => false` no `config.php`, visitante e evento são gravados sem IP. O contador contra abuso continua guardando o IP da conexão por até 24h, fora dos eventos.
+- **Origem**: calculada no servidor, na hora de abrir a aba (`lib/navegacao.php`), pelo `utm_source` e pelo site de onde a pessoa veio, na primeira página da visita. Não há coluna nova nem migração: os eventos antigos já entram classificados, inclusive os coletados antes de o site pedir o aceite. De outro site, o referrer é gravado só com o domínio; e-mail em UTM é mascarado.
+- **Rolagem**: marque a seção com `data-trk-secao="nome"` (só letras, números, `_` e `-`; o `coletar.php` recusa o resto). O `t.js` manda o evento `Secao` uma vez por carregamento, quando ela chega aos 60% de cima da tela.
+- **WebMCP**: evento `WebMCP` com o **nome da ferramenta**. O `coletar.php` só aceita os nomes listados em `'webmcp_ferramentas' => ['searchSite', 'openPage']` no `config.php` (sem a lista, recusa todos), então argumento, frase ou nome de pessoa não passam.
+- **IP**: com `'guardar_ip' => false` no `config.php`, visitante e evento são gravados sem IP. O contador contra abuso guarda um HMAC do IP com o dia, não o IP: enquanto a linha existe, dá para ver que dois pedidos vieram da mesma conexão. Ele é apagado pelo `cron.php` depois de 24h (sem o cron, só numa limpeza por sorteio, sem prazo garantido). Nada disso alcança o **log de acesso do servidor**, que a hospedagem grava por conta dela, com o IP inteiro.
 
 ## O que não dá para saber
 

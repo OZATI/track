@@ -195,7 +195,7 @@ function navegacao_render(PDO $db, string $de, string $ate, string $dominio, str
     $pct = fn(int $parte) => $n ? $parte * 100 / $n : null;
     $num = fn(int $v) => number_format($v, 0, ',', '.');
 
-    echo titulo('Navegação', 'De onde vêm as visitas, por onde entram e o que fazem. Só conta quem aceitou a medição no site. Robôs não entram.');
+    echo titulo('Navegação', 'De onde vêm as visitas, por onde entram e o que fazem. Com o aviso de cookies ligado no site, só conta quem aceitou; o que foi coletado antes disso também aparece. Robôs não entram.');
     echo '<div class="rgrade">'
         . resumo_cartao($num($n), 'Visitas', 'Uma visita termina depois de 30 minutos sem página nova.')
         . resumo_cartao($num($r['visitantes']), 'Visitantes', 'Aparelhos diferentes que fizeram pelo menos uma visita no período.')

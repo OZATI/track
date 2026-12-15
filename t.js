@@ -9,14 +9,17 @@
  *   document.dispatchEvent(new CustomEvent('trk:consentimento', { detail: true }));
  * A variavel vale para quando o t.js ainda vai carregar; o evento, para quando ja carregou
  * (na duvida, a pagina manda os dois). So o valor true libera. false, na recusa ou na
- * retirada do aceite, apaga o identificador (navegador e cookie) e o sck dos links.
+ * retirada do aceite, apaga o identificador (navegador e cookie) e o sck dos links, e para a
+ * medicao nas outras abas abertas do site. O cookie e httponly (so o servidor apaga, e ele pode
+ * existir com o localStorage vazio): a recusa dada pelo evento sempre manda o pedido de apagar.
  *
  * Uso, no fim do <body>, DEPOIS do script de atribuicao da pagina:
  *   <script src="https://track.SEU-DOMINIO/t.js" defer></script>
  *
  * - Depois do aceite: PageView; CliqueCheckout, WhatsApp e Botao nos cliques (todos, e um log).
  *   Link da pagina da bio (data-bio="<nome do link>"): BioClique, alem do WhatsApp se for.
- *   O que aconteceu antes do aceite (inclusive a fila trkQueue) e descartado.
+ *   O que aconteceu antes do aceite e descartado. Na fila trkQueue, so vai o item que a pagina
+ *   carimbou ja com o aceite dado: trkQueue.push({ evento: 'VSL_Play', aceito: window.trkConsent === true }).
  * - Elemento com data-trk-secao="nome": Secao, uma vez por carregamento, quando a pessoa rola ate ele.
  * - Poe sck=trk_<visitante> no link do checkout: a Kiwify devolve o sck na venda, e o
  *   painel liga a compra a quem clicou. A pagina precisa ter o script da UTMify com
@@ -33,6 +36,7 @@
   var CHAVE = 'trk_vid';
   var vid = null;
   var aceitou = false; // so o true da pagina muda isto
+  var geracao = 0; // muda quando a medicao para: resposta de antes nao grava nada
 
   function guardado() {
     try { return localStorage.getItem(CHAVE); } catch (e) { return null; }
@@ -88,8 +92,13 @@
     });
   }
 
+  function apagarCookie() {
+    try { postar({ consentimento: false }).catch(function () {}); } catch (e) {}
+  }
+
   function enviar(evento, detalhe, endereco) {
     if (!aceitou) return;
+    var minha = geracao;
     try {
       postar({
         consentimento: true,
@@ -101,8 +110,10 @@
         vid: vid
       }).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          // A resposta pode chegar depois de o aceite ser retirado
-          if (aceitou && d && d.vid) {
+          if (!d || !d.vid) return;
+          // O aceite foi retirado com o pedido no ar: a resposta acabou de regravar o cookie
+          if (!aceitou) { apagarCookie(); return; }
+          if (minha === geracao) {
             vid = d.vid;
             try { localStorage.setItem(CHAVE, vid); } catch (e) {}
             checkouts(marcar);
@@ -140,7 +151,16 @@
     observador = null;
   }
 
-  function consentir(sinal) {
+  // Para de medir nesta aba, sem pedir nada ao servidor
+  function parar() {
+    geracao++;
+    aceitou = false;
+    vid = null;
+    pararDeObservar();
+    checkouts(desmarcar);
+  }
+
+  function consentir(sinal, peloEvento) {
     if (sinal === true) {
       if (aceitou) return;
       aceitou = true;
@@ -149,16 +169,13 @@
       checkouts(marcar);
       observar();
     } else if (sinal === false) {
-      var tinha = vid || guardado();
-      aceitou = false;
-      pararDeObservar();
-      vid = null;
+      var tinha = aceitou || vid || guardado();
+      parar();
+      // Grava vazio antes de remover: assim as outras abas recebem o evento storage
+      // mesmo quando o identificador ainda nao tinha sido guardado
+      try { localStorage.setItem(CHAVE, ''); } catch (e) {}
       try { localStorage.removeItem(CHAVE); } catch (e) {}
-      checkouts(desmarcar);
-      // O cookie e httponly: so o servidor apaga. Quem nunca aceitou nao gera pedido nenhum.
-      if (tinha) {
-        try { postar({ consentimento: false }).catch(function () {}); } catch (e) {}
-      }
+      if (peloEvento || tinha) apagarCookie();
     }
   }
 
@@ -187,7 +204,17 @@
     }
   });
 
-  document.addEventListener('trk:consentimento', function (e) { consentir(e.detail); });
+  document.addEventListener('trk:consentimento', function (e) { consentir(e.detail, true); });
+  if (window.addEventListener) {
+    // Recusa dada em outra aba do site
+    window.addEventListener('storage', function (e) {
+      if (aceitou && (e.key === null || (e.key === CHAVE && !e.newValue))) parar();
+    });
+    // Voltar/Avancar traz a pagina da memoria, como estava antes de uma recusa
+    window.addEventListener('pageshow', function (e) {
+      if (e.persisted && aceitou && (window.trkConsent === false || !guardado())) parar();
+    });
+  }
   consentir(window.trkConsent);
 
   // Permite que scripts do site enviem eventos customizados para o painel (ex.: VSL_Play, VSL_50)
@@ -197,7 +224,7 @@
   if (window.trkQueue && Array.isArray(window.trkQueue)) {
     while (window.trkQueue.length) {
       var item = window.trkQueue.shift();
-      enviar(item.evento, item.detalhe, item.endereco);
+      if (item && item.aceito === true) enviar(item.evento, item.detalhe, item.endereco);
     }
   }
 })();

@@ -289,6 +289,33 @@ function dentro_do_limite(string $chave, int $maximo, int $janela): bool
     return true;
 }
 
+// Chave do limite de pedidos do coletor: HMAC do IP com o dia e um segredo que fica fora do
+// banco. O IP nao e gravado na tabela limites, e a chave muda a cada dia.
+function ip_para_limite(): string
+{
+    $arq = dirname(track_arquivo_config()) . DIRECTORY_SEPARATOR . 'chave-limites';
+    $chave = is_file($arq) ? trim((string)file_get_contents($arq)) : '';
+    if (!preg_match('/^[a-f0-9]{64}$/', $chave)) {
+        $nova = bin2hex(random_bytes(32));
+        $f = @fopen($arq, 'x');
+        if ($f !== false) {
+            fwrite($f, $nova);
+            fclose($f);
+            @chmod($arq, 0600);
+        }
+        $chave = is_file($arq) ? trim((string)file_get_contents($arq)) : '';
+        if (!preg_match('/^[a-f0-9]{64}$/', $chave)) {
+            $chave = $nova;
+        }
+    }
+    return substr(hash_hmac('sha256', gmdate('Y-m-d') . '|' . ip_conexao(), $chave), 0, 32);
+}
+
+function limpar_limites(): void
+{
+    track_db()->prepare('DELETE FROM limites WHERE em < ?')->execute([time() - 86400]);
+}
+
 // Para o login: consulta sem registrar (so a tentativa errada conta, com registrar_tentativa)
 function limite_atingido(string $chave, int $maximo, int $janela): bool
 {
@@ -315,7 +342,7 @@ function limpar_antigos(): void
     $db->prepare('DELETE FROM eventos WHERE em < ?')->execute([$corte]);
     $db->prepare('DELETE FROM visitantes WHERE visto_em < ?')->execute([$corte]);
     $db->prepare('DELETE FROM meta_interacoes WHERE recebida_em < ?')->execute([$corte]);
-    $db->prepare('DELETE FROM limites WHERE em < ?')->execute([time() - 86400]);
+    limpar_limites();
 }
 
 function https(): bool
