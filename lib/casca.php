@@ -110,7 +110,7 @@ function casca_utm_itens(array $filtro = []): array
     $l = fn(string $id, string $rot) => ['id' => $id, 'rot' => $rot, 'href' => './?' . http_build_query(['aba' => $id] + abas_filtro($id, $filtro))];
     return [
         ['id' => 'geral', 'rot' => 'Resumo', 'ico' => 'resumo', 'href' => $l('geral', '')['href']],
-        ['id' => 'g-trafego', 'rot' => 'Tráfego', 'ico' => 'trafego', 'sub' => [$l('trafego', 'Tráfego'), $l('visitantes', 'Visitantes'), $l('eventos', 'Eventos')]],
+        ['id' => 'g-trafego', 'rot' => 'Tráfego', 'ico' => 'trafego', 'sub' => [$l('trafego', 'Tráfego'), $l('navegacao', 'Navegação'), $l('visitantes', 'Visitantes'), $l('eventos', 'Eventos')]],
         ['id' => 'g-anuncios', 'rot' => 'Anúncios', 'ico' => 'anuncios', 'sub' => [$l('gestor', 'Gestor de anúncios'), $l('organico', 'Orgânico')]],
         ['id' => 'g-vendas', 'rot' => 'Vendas', 'ico' => 'vendas', 'sub' => [$l('vendas', 'Vendas'), $l('resumo', 'Conferência')]],
     ];
@@ -128,7 +128,7 @@ function casca_utm_atual(): string
     }
     $aba = is_string($_GET['aba'] ?? null) ? $_GET['aba'] : 'geral';
     $aba = $aba === 'campanha' ? 'gestor' : $aba;
-    return in_array($aba, ['geral', 'trafego', 'visitantes', 'eventos', 'gestor', 'organico', 'vendas', 'resumo'], true) ? $aba : 'geral';
+    return in_array($aba, ['geral', 'trafego', 'navegacao', 'visitantes', 'eventos', 'gestor', 'organico', 'vendas', 'resumo'], true) ? $aba : 'geral';
 }
 
 // Lateral e barra de topo do UTM, para abrir a coluna do conteudo (casca_inicio)
@@ -439,7 +439,7 @@ function casca_utm_filtro(): ?array
     $aba = (string)$g['aba'];
     $f = $g['filtro'];
     $soPeriodo = in_array($aba, ['gestor', 'campanha', 'geral', 'organico', 'financeiro'], true);
-    $comProduto = !in_array($aba, ['visitantes', 'eventos', 'financeiro'], true);
+    $comProduto = !in_array($aba, ['navegacao', 'visitantes', 'eventos', 'financeiro'], true);
     $ocultos = ['aba' => $aba];
     if ($soPeriodo && is_string($_GET['nivel'] ?? null) && preg_match('/^[a-z]{5,10}$/', $_GET['nivel'])) {
         $ocultos['nivel'] = $_GET['nivel'];

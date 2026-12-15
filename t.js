@@ -17,6 +17,7 @@
  * - Depois do aceite: PageView; CliqueCheckout, WhatsApp e Botao nos cliques (todos, e um log).
  *   Link da pagina da bio (data-bio="<nome do link>"): BioClique, alem do WhatsApp se for.
  *   O que aconteceu antes do aceite (inclusive a fila trkQueue) e descartado.
+ * - Elemento com data-trk-secao="nome": Secao, uma vez por carregamento, quando a pessoa rola ate ele.
  * - Poe sck=trk_<visitante> no link do checkout: a Kiwify devolve o sck na venda, e o
  *   painel liga a compra a quem clicou. A pagina precisa ter o script da UTMify com
  *   data-utmify-prevent-xcod-sck, para a UTMify nao sobrescrever o sck.
@@ -111,6 +112,34 @@
     } catch (e) {}
   }
 
+  // Rolagem: cada elemento com data-trk-secao="nome" avisa uma vez por carregamento da pagina,
+  // quando chega aos 60% de cima da tela. So observa depois do aceite.
+  var observador = null;
+  var vistas = {};
+  function observar() {
+    if (observador || !window.IntersectionObserver) return;
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { if (aceitou) observar(); });
+      return;
+    }
+    var secoes = document.querySelectorAll('[data-trk-secao]');
+    if (!secoes.length) return;
+    observador = new window.IntersectionObserver(function (itens) {
+      itens.forEach(function (i) {
+        if (!i.isIntersecting || !aceitou) return;
+        var nome = (i.target.getAttribute('data-trk-secao') || '').trim().slice(0, 60);
+        if (!nome || Object.prototype.hasOwnProperty.call(vistas, nome)) return;
+        vistas[nome] = true;
+        enviar('Secao', nome);
+      });
+    }, { rootMargin: '0px 0px -40% 0px' });
+    Array.prototype.forEach.call(secoes, function (s) { observador.observe(s); });
+  }
+  function pararDeObservar() {
+    if (observador) observador.disconnect();
+    observador = null;
+  }
+
   function consentir(sinal) {
     if (sinal === true) {
       if (aceitou) return;
@@ -118,9 +147,11 @@
       vid = guardado();
       enviar('PageView');
       checkouts(marcar);
+      observar();
     } else if (sinal === false) {
       var tinha = vid || guardado();
       aceitou = false;
+      pararDeObservar();
       vid = null;
       try { localStorage.removeItem(CHAVE); } catch (e) {}
       checkouts(desmarcar);

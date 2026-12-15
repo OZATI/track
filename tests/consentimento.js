@@ -15,7 +15,7 @@ function pagina(antes = {}) {
     getAttribute() { return this.href; }, closest() { return this; } };
   const document = {
     currentScript: { src: 'https://track.exemplo.com.br/t.js' }, referrer: '',
-    querySelectorAll: () => [link],
+    querySelectorAll: (s) => (s === '[data-trk-secao]' ? antes.secoes || [] : [link]),
     addEventListener: (tipo, f) => (ouvintes[tipo] = ouvintes[tipo] || []).push(f),
   };
   const window = Object.assign({ fetch: true }, antes.window || {});
@@ -87,6 +87,32 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
   p = pagina({ window: { trkConsent: false }, sck: 'outro' });
   assert.strictEqual(p.pedidos.length, 0);
   assert.ok(p.link.href.endsWith('sck=outro'));
+
+  // Rolagem (data-trk-secao): nao observa antes do aceite, avisa uma vez por secao e para na retirada
+  const obs = [];
+  class Observador {
+    constructor(f) { this.f = f; this.ligado = true; obs.push(this); }
+    observe() {}
+    disconnect() { this.ligado = false; }
+  }
+  const secao = { getAttribute: () => 'preco' };
+  const semNome = { getAttribute: () => '  ' };
+  p = pagina({ window: { IntersectionObserver: Observador }, secoes: [secao, semNome] });
+  assert.strictEqual(obs.length, 0);
+  p.sinal(true);
+  assert.strictEqual(obs.length, 1);
+  obs[0].f([{ isIntersecting: false, target: secao }, { isIntersecting: true, target: semNome }]);
+  assert.deepStrictEqual(nomes(p), ['PageView']);
+  obs[0].f([{ isIntersecting: true, target: secao }]);
+  obs[0].f([{ isIntersecting: true, target: secao }]);
+  assert.deepStrictEqual(nomes(p), ['PageView', 'Secao']);
+  assert.strictEqual(p.pedidos[1].detalhe, 'preco');
+  await espera();
+  p.sinal(false);
+  assert.strictEqual(obs[0].ligado, false);
+  obs[0].f([{ isIntersecting: true, target: { getAttribute: () => 'faq' } }]);
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView', 'Secao', 'consentimento:false']);
 
   console.log('consentimento.js: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

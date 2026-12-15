@@ -15,7 +15,7 @@ require __DIR__ . '/lib/util.php';
 // Lista fechada: o que o t.js e as paginas mandam. Nome fora dela e recusado. Quem instala
 // o painel pode somar nomes proprios em 'eventos_extras' no config.php.
 const EVENTOS_CONHECIDOS = ['PageView', 'CliqueCheckout', 'WhatsApp', 'Botao', 'BioClique', 'Secao',
-    'VSL_Play', 'VSL_25', 'VSL_50', 'VSL_75', 'VSL_Pitch', 'VSL_100'];
+    'WebMCP', 'VSL_Play', 'VSL_25', 'VSL_50', 'VSL_75', 'VSL_Pitch', 'VSL_100'];
 
 header('Cache-Control: no-store');
 $cfg = track_config();
@@ -101,6 +101,13 @@ if ($ref !== '' && ($h = parse_url($ref, PHP_URL_HOST))) {
 }
 
 $detalhe = texto($corpo['detalhe'] ?? '', 200);
+// WebMCP: so o nome da ferramenta chamada. Frase, argumento ou e-mail nao passam.
+if ($nome === 'WebMCP') {
+    $detalhe = $corpo['detalhe'] ?? null;
+    if (!is_string($detalhe) || !preg_match('/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/D', $detalhe)) {
+        responder_json(400, ['ok' => false, 'erro' => 'ferramenta invalida']);
+    }
+}
 
 // Visitante: cookie do servidor > id que o navegador guardou > novo
 $vid = $_COOKIE['trk_vid'] ?? '';
@@ -114,7 +121,8 @@ if (!preg_match('/^[a-f0-9]{32}$/', $vid)) {
 setcookie('trk_vid', $vid, $opcoes);
 
 [$dispositivo, $sistema, $navegador] = aparelho(texto($_SERVER['HTTP_USER_AGENT'] ?? '', 500));
-$ip = ip_parcial(ip_cliente());
+// Com 'guardar_ip' => false no config.php, visitante e evento ficam sem IP nenhum
+$ip = ($cfg['guardar_ip'] ?? true) === false ? null : ip_parcial(ip_cliente());
 $agora = agora_utc();
 
 $db = track_db();

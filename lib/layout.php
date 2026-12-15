@@ -1770,7 +1770,7 @@ function cor_cpa(?float $cpa, ?float $ticket): string
 function barra_topo(array $filtro, array $dominios, array $paginas, string $aba, array $produtos = []): void
 {
     $soPeriodo = in_array($aba, ['gestor', 'campanha', 'geral', 'organico', 'financeiro'], true); // nessas telas, site e pagina nao se aplicam
-    $comProduto = !in_array($aba, ['visitantes', 'eventos', 'financeiro'], true); // telas sem venda (e o Financeiro, que e a empresa toda)
+    $comProduto = !in_array($aba, ['navegacao', 'visitantes', 'eventos', 'financeiro'], true); // telas sem venda (e o Financeiro, que e a empresa toda)
     $marcados = $filtro['produto'] ?? [];
     // A navegacao vem antes do filtro (10/11/2026, pedido do Kenio): as abas no alto, como o menu do CMS,
     // e os filtros logo abaixo, que continuam presos no alto ao rolar a tela
@@ -1887,7 +1887,7 @@ function abas_filtro(string $aba, array $filtro): array
 // configuracao (Configuracoes) no canto direito. $filtro vazio: links sem filtro.
 function abas_painel(string $aba, array $filtro = []): void
 {
-    $abas = ['geral' => ['Resumo', 'resumo'], 'trafego' => ['Tráfego', 'trafego'], 'gestor' => ['Gestor de anúncios', 'anuncios'], 'organico' => ['Orgânico', 'folha'], 'resumo' => ['Conferência', 'conferencia'], 'vendas' => ['Vendas', 'vendas'],
+    $abas = ['geral' => ['Resumo', 'resumo'], 'trafego' => ['Tráfego', 'trafego'], 'navegacao' => ['Navegação', 'trafego'], 'gestor' => ['Gestor de anúncios', 'anuncios'], 'organico' => ['Orgânico', 'folha'], 'resumo' => ['Conferência', 'conferencia'], 'vendas' => ['Vendas', 'vendas'],
         'visitantes' => ['Visitantes', 'visitantes'], 'eventos' => ['Eventos', 'eventos']];
     if (!usuario_pode('utm')) {
         return;
@@ -1907,7 +1907,7 @@ function abas_painel(string $aba, array $filtro = []): void
     $item = fn(string $href, string $id, string $ico, string $rotulo) => '<a href="' . e($href) . '"' . ($aba === $id ? ' class="atual" aria-current="page"' : '') . '>' . icone($ico, 20) . '<span>' . e($rotulo) . '</span></a>';
     // "Mais" so com as outras secoes: Configuracoes, Integracoes, Usuarios, Guia, Print, Compartilhar e os (i)
     // ficam no menu de cima (a barra lateral), sem repetir aqui
-    $mais = [['organico', $link('organico'), 'folha', 'Orgânico'], ['resumo', $link('resumo'), 'conferencia', 'Conferência'],
+    $mais = [['navegacao', $link('navegacao'), 'trafego', 'Navegação'], ['organico', $link('organico'), 'folha', 'Orgânico'], ['resumo', $link('resumo'), 'conferencia', 'Conferência'],
         ['visitantes', $link('visitantes'), 'visitantes', 'Visitantes'], ['eventos', $link('eventos'), 'eventos', 'Eventos']];
     $noMais = in_array($aba, array_column($mais, 0), true);
     echo '<nav class="nav-celular" aria-label="Navegação do painel">' . $item($link('geral'), 'geral', 'resumo', 'Resumo') . $item($link('trafego'), 'trafego', 'trafego', 'Tráfego')
