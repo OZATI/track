@@ -163,6 +163,8 @@ confere "$(tem '"vid":"[a-f0-9]*"' "$r")" "site antigo: evento com nome próprio
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: https://antigo.test" --data '{"evento":"<b>x</b>","url":"https://antigo.test/"}' "$URL/coletar.php")
 confere "$([ "$code" = "400" ]; echo $?)" "site antigo: nome inválido continua recusado ($code)"
 antes=$(conta_coleta)
+r=$(curl -s -H "Origin: https://antigo.test" --data '{"evento":"WebMCP","detalhe":"x","url":"https://antigo.test/"}' "$URL/coletar.php")
+confere "$(grep -q '"gravado":false' < <(printf '%s\n' "$r") && [ "$(conta_coleta)" = "$antes" ]; echo $?)" "site antigo: evento novo (WebMCP) só com o Aceitar"
 for corpo in '{"consentimento":false,"evento":"PageView","url":"https://antigo.test/"}' '{"consentimento":"true","evento":"PageView","url":"https://antigo.test/"}' '{"consentimento":null,"evento":"PageView","url":"https://antigo.test/"}'; do
   curl -s -H "Origin: https://antigo.test" --data "$corpo" "$URL/coletar.php" >/dev/null
 done
@@ -1928,6 +1930,118 @@ confere "$(tem 'Conexão removida e números do GA4 apagados' "$r")" "remover de
 ga4=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $db = track_db();
 echo (int)valor($db, "SELECT COUNT(*) FROM ga4_eventos") + (int)valor($db, "SELECT COUNT(*) FROM ga4_paginas"), "|", isset(track_config()["ga4"]) ? "chave" : "sem", "|", ajuste("ga4_api_token") ? "token" : "sem";')
 confere "$([ "$ga4" = "0|sem|sem" ]; echo $?)" "remover apaga a chave, o token e os números do GA4 ($ga4)"
+
+echo "Navegação"
+# Origem da visita, pelo utm_source e pelo site de onde veio
+caso() { # source medium campaign referrer esperado
+  # shellcheck disable=SC2086
+  local v=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; require "lib/layout.php"; require "lib/navegacao.php"; echo implode("|", navegacao_origem($argv[1], $argv[2], $argv[3], $argv[4], "site.test"));' -- "$1" "$2" "$3" "$4")
+  confere "$([ "$v" = "$5" ]; echo $?)" "origem [$1|$2|$3|$4] é $5 ($v)"
+}
+caso "chatgpt.com" "" "" "" "ia|ChatGPT"
+caso "" "" "" "chatgpt.com/" "ia|ChatGPT"
+caso "" "" "" "www.perplexity.ai/search" "ia|Perplexity"
+caso "" "" "" "gemini.google.com/app" "ia|Gemini"
+caso "" "" "" "copilot.microsoft.com/" "ia|Copilot"
+caso "" "" "" "claude.ai/" "ia|Claude"
+caso "" "" "" "notchatgpt.com/" "outros|notchatgpt.com"
+caso "" "" "" "www.google.com.br/" "busca|Google"
+caso "" "" "" "com.google.android.googlequicksearchbox" "busca|Google"
+caso "" "" "" "mail.google.com/" "outros|mail.google.com"
+caso "" "" "" "google.com.golpe.example/" "outros|google.com.golpe.example"
+caso "" "" "" "www.bing.com/search" "busca|Bing"
+caso "" "" "" "duckduckgo.com/" "busca|DuckDuckGo"
+caso "" "" "" "l.instagram.com/" "redes|Instagram"
+caso "ig" "bio" "" "" "redes|Instagram"
+caso "MetaAds" "conjunto" "TL 1" "l.instagram.com/" "campanha|metaads"
+caso "google" "cpc" "" "" "campanha|google"
+caso "newsletter" "email" "" "" "campanha|newsletter"
+caso "" "" "" "" "direto|Sem origem"
+caso "" "" "" "www.site.test/precos" "direto|Do próprio site"
+caso "" "" "" "blog.exemplo.org/post" "outros|blog.exemplo.org"
+
+# Visitas num dia só delas: A entra pelo ChatGPT e vê 3 páginas, volta 2 h depois direto;
+# B vem do Google e vê 1 página. 3 visitas, 2 visitantes, 5 páginas.
+# shellcheck disable=SC2086
+(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $db = track_db();
+$i = $db->prepare("INSERT INTO eventos (visitante, em, dominio, pagina, nome, detalhe, referrer) VALUES (?, ?, ?, ?, ?, ?, ?)");
+$a = str_repeat("a1", 16); $b = str_repeat("b2", 16);
+foreach ([
+  [$a, "2020-03-10 15:00:00", "site.test", "/nav-entrada", "PageView", null, "chatgpt.com/"],
+  [$a, "2020-03-10 15:10:00", "site.test", "/nav-meio", "PageView", null, "site.test/nav-entrada"],
+  [$a, "2020-03-10 15:35:00", "site.test", "/nav-fim", "PageView", null, "site.test/nav-meio"],
+  [$a, "2020-03-10 15:36:00", "site.test", "/nav-fim", "Secao", "secao-nav-teste", null],
+  [$a, "2020-03-10 15:37:00", "site.test", "/nav-fim", "WebMCP", "listCrew", null],
+  [$a, "2020-03-10 17:40:00", "site.test", "/nav-volta", "PageView", null, null],
+  [$b, "2020-03-10 16:00:00", "site.test", "/nav-busca", "PageView", null, "www.google.com/"],
+] as $l) { $i->execute($l); }')
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; require "lib/layout.php"; require "lib/navegacao.php";
+$r = navegacao_visitas(track_db(), "2020-03-10 00:00:00", "2020-03-11 00:00:00", "site.test", "");
+echo $r["visitas"], "|", $r["visitantes"], "|", $r["paginas"], "|", $r["uma"], "|", $r["tipos"]["ia"] ?? 0, "|", $r["tipos"]["busca"] ?? 0, "|", $r["tipos"]["direto"] ?? 0, "|", $r["entradas"]["site.test/nav-entrada"]["paginas"] ?? 0;')
+confere "$([ "$nv" = "3|2|5|2|1|1|1|3" ]; echo $?)" "visitas, visitantes, páginas, visitas de uma página, origens e entrada ($nv)"
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; require "lib/layout.php"; require "lib/navegacao.php";
+$r = navegacao_visitas(track_db(), "2020-03-10 00:00:00", "2020-03-11 00:00:00", "site.test", "/nav-meio");
+echo $r["visitas"], "|", $r["paginas"];')
+confere "$([ "$nv" = "1|3" ]; echo $?)" "com uma página no filtro, contam as visitas que passaram por ela ($nv)"
+JN="$DADOS/cookies-navegacao.txt"
+r=$(curl -s -c "$JN" -b "$JN" "$URL/entrar.php")
+cn=$(grep -o 'name="csrf" value="[a-f0-9]*"' < <(printf '%s\n' "$r") | head -1 | grep -o '[a-f0-9]\{32\}')
+curl -s -o /dev/null -c "$JN" -b "$JN" --data-urlencode "csrf=$cn" --data-urlencode "usuario=kenio" --data-urlencode "senha=senha-de-teste-123" "$URL/entrar.php"
+r=$(curl -s -b "$JN" "$URL/index.php?aba=navegacao&periodo=2020-03-10_2020-03-10&dominio=&pagina=")
+confere "$(tem 'Páginas por visita' "$r")" "aba Navegação abre"
+confere "$(tem 'site.test/nav-entrada' "$r")" "aba Navegação mostra a página de entrada"
+confere "$(tem 'ChatGPT' "$r")" "aba Navegação mostra a fonte de IA"
+confere "$(tem 'secao-nav-teste' "$r")" "aba Navegação mostra a seção alcançada"
+confere "$(tem '<td>listCrew</td>' "$r")" "aba Navegação mostra a ferramenta WebMCP"
+code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/index.php?aba=navegacao")
+confere "$([ "$code" = "302" ]; echo $?)" "aba Navegação exige login ($code)"
+
+# WebMCP pelo coletor: só ferramenta da lista do config, e só com aceite
+mcp() { curl -s -H "Origin: http://site.test" -H "X-Forwarded-For: 177.10.20.30" --data "{\"consentimento\":$1,\"evento\":\"WebMCP\",\"detalhe\":$2,\"url\":\"http://site.test/nav-mcp/\"}" "$URL/coletar.php"; }
+confere "$(tem 'ferramenta invalida' "$(mcp true '"searchSite"')")" "WebMCP sem lista no config é recusado"
+# shellcheck disable=SC2086
+"$PHP" $PHP_FLAGS -r '$f = getenv("TRACK_DADOS") . "/config.php"; $c = require $f; $c["webmcp_ferramentas"] = ["searchSite", "listCrew"]; file_put_contents($f, "<?php\nreturn " . var_export($c, true) . ";\n");'
+sleep 3
+confere "$(tem '"vid":"[a-f0-9]*"' "$(mcp true '"searchSite"')")" "WebMCP com ferramenta da lista é aceito"
+confere "$(tem 'ferramenta invalida' "$(mcp true '"MariaSouza"')")" "WebMCP com nome fora da lista é recusado"
+confere "$(tem 'ferramenta invalida' "$(mcp true '"searchSite joao@exemplo.com"')")" "WebMCP com texto além do nome é recusado"
+confere "$(tem 'ferramenta invalida' "$(mcp true '{"q":"texto digitado"}')")" "WebMCP com argumentos é recusado"
+confere "$(tem 'ferramenta invalida' "$(mcp true '"joao@exemplo.com"')")" "WebMCP com e-mail é recusado"
+confere "$(tem '"gravado":false' "$(mcp false '"listCrew"')")" "WebMCP sem aceite não grava"
+
+# Secao, referrer e UTM: sem e-mail, documento ou token
+sec() { curl -s -H "Origin: http://site.test" --data "{\"consentimento\":true,\"evento\":\"Secao\",\"detalhe\":\"$1\",\"url\":\"http://site.test/nav-secao/\"}" "$URL/coletar.php"; }
+confere "$(tem '"ok":true' "$(sec 'preço-2')")" "Secao com nome curto é aceita"
+confere "$(tem 'secao invalida' "$(sec 'joao@exemplo.com')")" "Secao com e-mail é recusada"
+confere "$(tem 'secao invalida' "$(sec 'Maria Souza')")" "Secao com frase é recusada"
+confere "$(tem 'secao invalida' "$(sec 'cpf-12345678909')")" "Secao com número de documento é recusada"
+limpo() { # pagina referrer utm_content
+  curl -s -o /dev/null -H "Origin: http://site.test" --data "{\"consentimento\":true,\"evento\":\"PageView\",\"url\":\"http://site.test/$1/\",\"referrer\":\"$2\",\"utms\":{\"utm_content\":\"$3\"}}" "$URL/coletar.php"
+  # shellcheck disable=SC2086
+  (cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $s = track_db()->prepare("SELECT COALESCE(referrer, \"\") || \"|\" || COALESCE(utm_content, \"\") FROM eventos WHERE pagina = ? ORDER BY id DESC LIMIT 1"); $s->execute(["/" . $argv[1]]); echo $s->fetchColumn();' -- "$1")
+}
+nv=$(limpo nav-ref-fora "https://outro.example/u/joao@exemplo.com/reset/abc123?t=1" "lista joao@exemplo.com")
+confere "$([ "$nv" = "outro.example|lista [email]" ]; echo $?)" "referrer de outro site fica só com o domínio, e e-mail na UTM é mascarado ($nv)"
+nv=$(limpo nav-ref-dentro "http://site.test/precos?x=1" "bio")
+confere "$([ "$nv" = "site.test/precos|bio" ]; echo $?)" "referrer do próprio site mantém o caminho, sem parâmetros ($nv)"
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $db = track_db();
+echo valor($db, "SELECT COUNT(*) FROM limites WHERE chave LIKE \"coleta:%\" AND (chave LIKE \"%.%\" OR chave LIKE \"coleta:%:%\")"), "|", valor($db, "SELECT COUNT(*) > 0 FROM limites WHERE chave LIKE \"coleta:%\"");')
+confere "$([ "$nv" = "0|1" ]; echo $?)" "o limite de pedidos não guarda o IP, só o HMAC ($nv)"
+
+# 'guardar_ip' => false: visitante e evento sem IP
+# shellcheck disable=SC2086
+"$PHP" $PHP_FLAGS -r '$f = getenv("TRACK_DADOS") . "/config.php"; $c = require $f; $c["guardar_ip"] = false; file_put_contents($f, "<?php\nreturn " . var_export($c, true) . ";\n");'
+sleep 3 # o opcache do servidor de teste confere o config.php a cada 2 s
+rr=$(curl -s -H "Origin: http://site.test" -H "X-Forwarded-For: 177.10.20.30" --data '{"consentimento":true,"evento":"PageView","url":"http://site.test/nav-sem-ip/"}' "$URL/coletar.php")
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $db = track_db();
+echo valor($db, "SELECT COUNT(*) FROM eventos WHERE pagina = \"/nav-sem-ip\" AND ip IS NULL"), "|", valor($db, "SELECT COUNT(*) FROM visitantes v JOIN eventos e ON e.visitante = v.id WHERE e.pagina = \"/nav-sem-ip\" AND v.ip IS NULL");')
+confere "$([ "$nv" = "1|1" ]; echo $?)" "com guardar_ip desligado, o evento e o visitante ficam sem IP ($nv)"
+# shellcheck disable=SC2086
+"$PHP" $PHP_FLAGS -r '$f = getenv("TRACK_DADOS") . "/config.php"; $c = require $f; unset($c["guardar_ip"]); file_put_contents($f, "<?php\nreturn " . var_export($c, true) . ";\n");'
 
 echo "Aceite por site: o interruptor"
 r=$(curl -s -b "$JAR" "$URL/configuracoes.php?s=aceite")

@@ -231,7 +231,7 @@ Sem resposta, não defina nada. Com `false`, o identificador sai do navegador, o
 
 **Para passar um site antigo a esperar o Aceitar:** ligue primeiro o aviso de cookies das páginas a esse sinal e só depois troque o modo, senão a medição desse site para.
 
-O `coletar.php` só aceita os eventos `PageView`, `CliqueCheckout`, `WhatsApp`, `Botao`, `BioClique`, `Secao`, `VSL_Play`, `VSL_25`, `VSL_50`, `VSL_75`, `VSL_Pitch` e `VSL_100`; nomes próprios entram em `eventos_extras` no `config.php`. O detalhe do evento é cortado em 200 caracteres. Como proteção contra abuso, o IP da conexão de quem manda um pedido fica num contador separado, apagado na limpeza periódica depois de 24h.
+O `coletar.php` só aceita os eventos `PageView`, `CliqueCheckout`, `WhatsApp`, `Botao`, `BioClique`, `Secao`, `WebMCP`, `VSL_Play`, `VSL_25`, `VSL_50`, `VSL_75`, `VSL_Pitch` e `VSL_100`; nomes próprios entram em `eventos_extras` no `config.php`. O evento `WebMCP` só entra com o nome de uma ferramenta listada em `webmcp_ferramentas` no `config.php`, e o detalhe de `Secao` só com letras, números, `_` e `-`. O detalhe dos demais eventos é cortado em 200 caracteres. De outro site, o referrer é gravado só com o domínio, e e-mail em UTM é mascarado. Como proteção contra abuso, um HMAC do IP da conexão (não o IP) fica num contador separado, apagado pelo cron depois de 24h.
 
 Depois do aceite:
 

@@ -10,6 +10,7 @@ require_once __DIR__ . '/lib/vendas.php';
 require_once __DIR__ . '/lib/gestor.php';
 require_once __DIR__ . '/lib/resumo.php';
 require_once __DIR__ . '/lib/organico.php';
+require_once __DIR__ . '/lib/navegacao.php';
 require_once __DIR__ . '/lib/trafego.php';
 require_once __DIR__ . '/lib/financeiro.php';
 require_once __DIR__ . '/lib/painel.php';
@@ -18,7 +19,7 @@ exigir_login();
 $db = track_db();
 
 // ---------------------------------------------------------------- filtros
-$abasValidas = ['geral', 'painel', 'trafego', 'gestor', 'campanha', 'financeiro', 'organico', 'resumo', 'vendas', 'visitantes', 'eventos'];
+$abasValidas = ['geral', 'painel', 'trafego', 'navegacao', 'gestor', 'campanha', 'financeiro', 'organico', 'resumo', 'vendas', 'visitantes', 'eventos'];
 $aba = in_array($_GET['aba'] ?? '', $abasValidas, true) ? $_GET['aba'] : 'geral';
 // Site, pagina, periodo e produto ficam lembrados na sessao: trocar de aba, abrir Configuracoes
 // ou uma API e voltar nao zera o filtro. Parametro presente no endereco (mesmo vazio) vale e e guardado.
@@ -167,6 +168,7 @@ function nome_evento(string $n): string
         'VSL_Pitch' => 'VSL: Chegou na Oferta (Pitch)',
         'VSL_100' => 'VSL: 100% concluído',
         'Secao' => 'Chegou na seção',
+        'WebMCP' => 'Ferramenta WebMCP',
     ][$n] ?? $n;
 }
 
@@ -179,6 +181,7 @@ function dica_evento(string $n): string
         'WhatsApp' => 'Clique no botão ou link do WhatsApp.',
         'Botao' => 'Clique em botão marcado com data-botao que não leva ao checkout (ex.: ver planos, perguntas, rolar até a oferta).',
         'BioClique' => 'Clique num link da página de links da bio (data-bio no link). O detalhe é o nome do link no painel da Bio.',
+        'WebMCP' => 'Um agente de IA no navegador chamou uma ferramenta do site. O detalhe é só o nome da ferramenta.',
         'Secao' => 'Visitante rolou a página até a seção indicada no detalhe (dores, recursos, preço...). Uma vez por carregamento.',
         'VSL_Play' => 'Visitante clicou no vídeo para ativar o som ou iniciou a reprodução ativa da VSL.',
         'VSL_25' => 'Visitante assistiu pelo menos 25% do vídeo da VSL.',
@@ -255,7 +258,7 @@ if ($aba === 'geral' && grade_print_formato() !== null) {
 }
 
 // O titulo da janela diz a tela aberta ("Resumo · UTM"), para o historico e as abas do navegador
-pagina_inicio(([ 'geral' => 'Resumo', 'trafego' => 'Tráfego', 'gestor' => 'Gestor de anúncios', 'campanha' => 'Gestor de anúncios', 'organico' => 'Orgânico',
+pagina_inicio(([ 'geral' => 'Resumo', 'trafego' => 'Tráfego', 'gestor' => 'Gestor de anúncios', 'campanha' => 'Gestor de anúncios', 'organico' => 'Orgânico', 'navegacao' => 'Navegação',
     'resumo' => 'Conferência', 'vendas' => 'Vendas', 'visitantes' => 'Visitantes', 'eventos' => 'Eventos'][$aba] ?? 'Resumo') . ' · UTM');
 if ($aba === 'geral') {
     grade_lapis('resumo'); // o Resumo e montavel: o lapis aparece na barra lateral
@@ -422,6 +425,11 @@ if ($aba === 'trafego') {
 // ---------------------------------------------------------------- resumo (tela inicial, montavel)
 if ($aba === 'geral') {
     resumo_render($db, $periodo, $de, $ate);
+}
+
+// ---------------------------------------------------------------- navegacao
+if ($aba === 'navegacao') {
+    navegacao_render($db, $de, $ate, $dominio, $pagina);
 }
 
 // ---------------------------------------------------------------- organico
