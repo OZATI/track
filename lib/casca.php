@@ -170,7 +170,7 @@ function casca_utm(): string
 // Ao entrar em Configuracoes o trilho de paineis encolhe para so os icones (casca.css, .cas-config) e a lateral vira a de Configuracoes:
 // "Configuracoes" (volta para a tela de onde se veio), pesquisa (Ctrl K), cartao de quem entrou e as secoes. O que cada secao mostra e
 // as regras de gravacao continuam as das telas (conta.php, usuarios.php, integracoes.php, configuracoes.php): aqui so a navegacao.
-const CASCA_CONFIG_SECOES = ['aparencia', 'notificacoes', 'aplicativo', 'orcamento', 'marco'];
+const CASCA_CONFIG_SECOES = ['aparencia', 'notificacoes', 'aplicativo', 'orcamento', 'marco', 'aceite'];
 
 // A tela de onde a pessoa veio: ?de= (caminho do proprio painel, validado) ou, na primeira entrada, o Referer do mesmo site que nao seja
 // uma tela de Configuracoes. Sem nenhum dos dois, o inicio do painel.
@@ -227,6 +227,10 @@ function casca_config_itens(string $de): array
         foreach (['aparencia' => ['Aparência e tema', 'paleta'], 'notificacoes' => ['Notificações', 'sino'], 'aplicativo' => ['Aplicativo', 'grade'],
             'orcamento' => ['Orçamento pelo painel', 'carteira'], 'marco' => ['Antes × depois', 'calendario']] as $id => [$rot, $ico]) {
             $it[] = ['id' => $id, 'rot' => $rot, 'ico' => $ico, 'href' => $b . 'configuracoes.php?' . casca_config_qs($id, $de)];
+        }
+        // Quais sites esperam o Aceitar: so para quem cuida das Integracoes
+        if (usuario_pode('integracoes')) {
+            $it[] = ['id' => 'aceite', 'rot' => 'Cookies e aceite', 'ico' => 'olho', 'href' => $b . 'configuracoes.php?' . casca_config_qs('aceite', $de)];
         }
     }
     if (usuario_pode('integracoes')) {

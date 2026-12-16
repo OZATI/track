@@ -133,6 +133,48 @@ r=$(curl -s -H "Origin: https://site.test" --data '{"consentimento":true,"evento
 confere "$(tem '"vid":"[a-f0-9]*"' "$r")" "evento próprio listado em eventos_extras é aceito"
 mv "$DADOS/config.antes" "$DADOS/config.php"
 
+echo "Aceite por site"
+php_painel() { (cd "$RAIZ" && "$PHP" $PHP_FLAGS -r "require 'lib/util.php'; require 'lib/aceite.php'; $1"); }
+modo_de() { curl -s -H "Origin: $1" --data '{"modo":true}' "$URL/coletar.php"; }
+antes=$(conta_coleta)
+r=$(curl -s -i -b "trk_vid=0123456789abcdef0123456789abcdef" -H "Origin: http://site.test" --data '{"modo":true}' "$URL/coletar.php")
+confere "$(tem '"livre":false' "$r")" "painel novo: o site cadastrado na instalação espera o Aceitar"
+confere "$(! grep -qi '^set-cookie' < <(printf '%s\n' "$r") && [ "$(conta_coleta)" = "$antes" ]; echo $?)" "a pergunta do modo não grava nada nem mexe em cookie"
+# Um painel que já estava no ar, atualizado agora: sem o ajuste, com sites cadastrados de antes
+cp "$DADOS/config.php" "$DADOS/config.antes"
+MAPA_NOVO=$(php_painel 'echo ajuste("aceite_por_site");')
+php_painel '$c = track_config(); $c["origens"] = array_merge($c["origens"], ["https://antigo.test", "https://ozati.co", "https://www.ozati.co", "https://nave.ozati.co"]); track_salvar_config($c); track_db()->exec("DELETE FROM ajustes WHERE chave = '"'"'aceite_por_site'"'"'");'
+confere "$(tem '"livre":true' "$(modo_de https://antigo.test)")" "atualização: site que já estava cadastrado mede sem esperar"
+confere "$(tem '"livre":false' "$(modo_de https://ozati.co)")" "atualização: ozati.co espera o Aceitar"
+confere "$(tem '"livre":false' "$(modo_de https://www.ozati.co)")" "atualização: com www é o mesmo site"
+confere "$(tem '"livre":false' "$(modo_de https://nave.ozati.co)")" "atualização: nave.ozati.co espera o Aceitar"
+php_painel '$c = track_config(); $c["origens"][] = "https://depois.test"; track_salvar_config($c);'
+confere "$(tem '"livre":false' "$(modo_de https://depois.test)")" "site cadastrado depois da atualização espera o Aceitar"
+antes=$(conta_coleta)
+for site in ozati.co nave.ozati.co depois.test; do
+  r=$(curl -s -i -H "Origin: https://$site" --data "{\"evento\":\"PageView\",\"url\":\"https://$site/\"}" "$URL/coletar.php")
+  confere "$(grep -q '"gravado":false' < <(printf '%s\n' "$r") && ! grep -qi '^set-cookie' < <(printf '%s\n' "$r"); echo $?)" "$site sem aceite: nem gravação nem cookie"
+done
+confere "$([ "$(conta_coleta)" = "$antes" ]; echo $?)" "nos sites que esperam, nada entrou no banco"
+r=$(curl -s -i -H "Origin: https://antigo.test" --data '{"evento":"PageView","url":"https://antigo.test/oferta/","referrer":"","utms":{}}' "$URL/coletar.php")
+confere "$(grep -q '"vid":"[a-f0-9]*"' < <(printf '%s\n' "$r") && grep -qi '^set-cookie: trk_vid=' < <(printf '%s\n' "$r"); echo $?)" "site antigo sem aviso de cookies: PageView gravado com o cookie, como antes"
+r=$(curl -s -H "Origin: https://antigo.test" --data '{"evento":"EventoDoSite","url":"https://antigo.test/oferta/"}' "$URL/coletar.php")
+confere "$(tem '"vid":"[a-f0-9]*"' "$r")" "site antigo: evento com nome próprio continua aceito"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Origin: https://antigo.test" --data '{"evento":"<b>x</b>","url":"https://antigo.test/"}' "$URL/coletar.php")
+confere "$([ "$code" = "400" ]; echo $?)" "site antigo: nome inválido continua recusado ($code)"
+antes=$(conta_coleta)
+for corpo in '{"consentimento":false,"evento":"PageView","url":"https://antigo.test/"}' '{"consentimento":"true","evento":"PageView","url":"https://antigo.test/"}' '{"consentimento":null,"evento":"PageView","url":"https://antigo.test/"}'; do
+  curl -s -H "Origin: https://antigo.test" --data "$corpo" "$URL/coletar.php" >/dev/null
+done
+confere "$([ "$(conta_coleta)" = "$antes" ]; echo $?)" "site antigo: recusa ou campo estranho não grava"
+r=$(curl -s -i -H "Origin: https://antigo.test" -b "trk_vid=0123456789abcdef0123456789abcdef" --data '{"consentimento":false}' "$URL/coletar.php")
+confere "$(grep -qi '^set-cookie: trk_vid=.*1970' < <(printf '%s\n' "$r"); echo $?)" "site antigo: recusa apaga o cookie"
+r=$(curl -s -H "Origin: https://antigo.test" --data '{"consentimento":true,"evento":"PageView","url":"https://antigo.test/"}' "$URL/coletar.php")
+confere "$(tem '"vid":"[a-f0-9]*"' "$r")" "site antigo: com o Aceitar também grava"
+# Volta ao painel de antes destes testes, para os números das próximas seções
+mv "$DADOS/config.antes" "$DADOS/config.php"
+MAPA_NOVO="$MAPA_NOVO" php_painel '$db = track_db(); $db->exec("DELETE FROM eventos WHERE dominio = '"'"'antigo.test'"'"'"); $db->exec("DELETE FROM visitantes WHERE id NOT IN (SELECT visitante FROM eventos)"); definir_ajuste("aceite_por_site", getenv("MAPA_NOVO"));'
+
 echo "Webhook da Kiwify"
 code=$(curl -s -o /dev/null -w '%{http_code}' --data '{"order_id":"x"}' "$URL/kiwify.php")
 confere "$([ "$code" = "401" ]; echo $?)" "sem a chave é recusado ($code)"
@@ -1886,6 +1928,31 @@ confere "$(tem 'Conexão removida e números do GA4 apagados' "$r")" "remover de
 ga4=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $db = track_db();
 echo (int)valor($db, "SELECT COUNT(*) FROM ga4_eventos") + (int)valor($db, "SELECT COUNT(*) FROM ga4_paginas"), "|", isset(track_config()["ga4"]) ? "chave" : "sem", "|", ajuste("ga4_api_token") ? "token" : "sem";')
 confere "$([ "$ga4" = "0|sem|sem" ]; echo $?)" "remover apaga a chave, o token e os números do GA4 ($ga4)"
+
+echo "Aceite por site: o interruptor"
+r=$(curl -s -b "$JAR" "$URL/configuracoes.php?s=aceite")
+confere "$(grep -q '<option value="1" selected>Espera o Aceitar</option>' < <(printf '%s\n' "$r"); echo $?)" "Configurações mostra o site esperando o Aceitar"
+r=$(curl -s -b "$JAR" --data-urlencode "acao=aceite" --data-urlencode "exige[site.test]=0" "$URL/configuracoes.php?s=aceite")
+confere "$(tem '"livre":false' "$(modo_de http://site.test)")" "sem o token do formulário, o modo não muda"
+r=$(curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=aceite" --data-urlencode "exige[site.test]=0" --data-urlencode "exige[invasor.test]=0" "$URL/configuracoes.php?s=aceite")
+confere "$(tem 'Aceite dos sites salvo' "$r")" "salvar o modo de um site"
+confere "$(tem '"livre":true' "$(modo_de http://site.test)")" "site trocado para medir sem esperar"
+confere "$([ "$(php_painel 'echo array_key_exists("invasor.test", aceite_mapa()) ? "entrou" : "fora";')" = "fora" ]; echo $?)" "site que não está cadastrado não entra no mapa"
+rr=$(curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=adicionar" --data-urlencode "usuario=soutm" --data-urlencode "senha=senha-restrita-2" --data-urlencode "senha2=senha-restrita-2" --data-urlencode "acessos[]=utm" "$URL/usuarios.php")
+JU="$DADOS/ju"
+php_painel 'track_db()->exec("DELETE FROM limites WHERE chave LIKE '"'"'login%'"'"'");'
+rr=$(curl -s -c "$JU" -b "$JU" "$URL/entrar.php")
+cu=$(grep -o 'name="csrf" value="[a-f0-9]*"' < <(printf '%s\n' "$rr") | head -1 | grep -o '[a-f0-9]\{32\}')
+curl -s -o /dev/null -c "$JU" -b "$JU" --data-urlencode "csrf=$cu" --data-urlencode "usuario=soutm" --data-urlencode "senha=senha-restrita-2" "$URL/entrar.php"
+cu=$(curl -s -b "$JU" "$URL/conta.php" | grep -o 'name="csrf" value="[a-f0-9]*"' | head -1 | grep -o '[a-f0-9]\{32\}')
+confere "$([ -n "$cu" ]; echo $?)" "conta só com o UTM entrou"
+rr=$(curl -s -b "$JU" "$URL/configuracoes.php?s=aceite")
+confere "$(! grep -q 'name="acao" value="aceite"' < <(printf '%s\n' "$rr"); echo $?)" "quem não tem Integrações não vê o interruptor"
+cod=$(curl -s -o /dev/null -w '%{http_code}' -b "$JU" --data-urlencode "csrf=$cu" --data-urlencode "acao=aceite" --data-urlencode "exige[site.test]=1" "$URL/configuracoes.php")
+confere "$([ "$cod" = "403" ] && grep -q '"livre":true' < <(modo_de http://site.test); echo $?)" "quem não tem Integrações não muda o modo ($cod)"
+curl -s -o /dev/null -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=remover" --data-urlencode "usuario=soutm" "$URL/usuarios.php"
+curl -s -o /dev/null -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=aceite" --data-urlencode "exige[site.test]=1" "$URL/configuracoes.php?s=aceite"
+confere "$(tem '"livre":false' "$(modo_de http://site.test)")" "e de volta para esperar o Aceitar"
 
 echo "Avisos do PHP"
 # Aviso escondido (variavel que nao existe, indice faltando) nao quebra a tela, mas na

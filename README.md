@@ -208,7 +208,14 @@ O `?volta=` só aceita caminho do próprio site. Quem entra e sai do admin se co
 
 ## Privacidade (LGPD)
 
-**Nada antes do aceite.** Enquanto a página não avisa que a pessoa aceitou, o `t.js` não grava nem lê identificador no navegador, não manda pedido e não mexe nos links; o `coletar.php` não grava cookie, visitante nem evento de um pedido sem `"consentimento": true`, e não faz contagem anônima. O que aconteceu antes do aceite é descartado.
+**Cada site tem um modo**, escolhido em Configurações → Cookies e aceite (quem tem o acesso Integrações):
+
+- **Espera o Aceitar**: é o modo de todo site novo. Vale o que está descrito abaixo.
+- **Mede sem esperar**: o site mede como antes do aviso de cookies existir, até a página avisar uma recusa (`false`). É o modo com que ficam os sites que já estavam cadastrados quando o painel recebe esta versão (menos `ozati.co` e `nave.ozati.co`), para nenhum parar de medir na atualização.
+
+Enquanto a página não dá sinal, o `t.js` pergunta o modo ao painel, num pedido sem página, sem identificador e sem cookie. Em site que espera o Aceitar, ponha `data-exige-aceite` na tag `<script>` e nem esse pedido sai.
+
+**Nada antes do aceite**, no site que espera o Aceitar. Enquanto a página não avisa que a pessoa aceitou, o `t.js` não grava nem lê identificador no navegador, não manda pedido e não mexe nos links; o `coletar.php` não grava cookie, visitante nem evento de um pedido sem `"consentimento": true`, e não faz contagem anônima. O que aconteceu antes do aceite é descartado.
 
 O aviso de cookies é do site: ele pergunta, guarda a escolha e avisa o `t.js` em **toda** visita:
 
@@ -222,7 +229,7 @@ O aviso de cookies é do site: ele pergunta, guarda a escolha e avisa o `t.js` e
 
 Sem resposta, não defina nada. Com `false`, o identificador sai do navegador, o cookie `trk_vid` é apagado e o `sck` sai dos links; o que já foi gravado fica até o fim da retenção. Venda de quem não aceitou chega pelo webhook sem `sck` e aparece como **Sem visitante**.
 
-**Ao atualizar um painel que já está no ar:** ligue o aviso de cookies das páginas a esse sinal antes, senão a medição para.
+**Para passar um site antigo a esperar o Aceitar:** ligue primeiro o aviso de cookies das páginas a esse sinal e só depois troque o modo, senão a medição desse site para.
 
 O `coletar.php` só aceita os eventos `PageView`, `CliqueCheckout`, `WhatsApp`, `Botao`, `BioClique`, `Secao`, `VSL_Play`, `VSL_25`, `VSL_50`, `VSL_75`, `VSL_Pitch` e `VSL_100`; nomes próprios entram em `eventos_extras` no `config.php`. O detalhe do evento é cortado em 200 caracteres. Como proteção contra abuso, o IP da conexão de quem manda um pedido fica num contador separado, apagado na limpeza periódica depois de 24h.
 

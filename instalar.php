@@ -85,6 +85,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $erros[] = 'Não foi possível gravar em ' . track_pasta_dados() . '. Confira as permissões da pasta.';
         } else {
             track_db(); // cria o banco
+            require_once __DIR__ . '/lib/aceite.php';
+            aceite_mapa(true); // painel novo: todo site espera o Aceitar
             $pronto = $config;
         }
     }

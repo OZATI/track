@@ -2,9 +2,17 @@
  * Painel de rastreio (OZATI/track): manda os eventos da pagina para o painel e liga a
  * venda da Kiwify ao visitante.
  *
- * NADA acontece antes do aceite (LGPD): sem ele o t.js nao grava nem le identificador no
- * navegador, nao manda pedido e nao mexe nos links. A pagina e quem pergunta e guarda a
- * escolha; o t.js so obedece ao sinal, que ela da em toda visita:
+ * Cada site tem um modo, escolhido no painel (Configuracoes > Cookies e aceite):
+ * - "Espera o Aceitar" (todo site novo): nada e medido antes do aceite (LGPD). Sem ele o t.js
+ *   nao grava nem le identificador no navegador e nao mexe nos links.
+ * - "Mede sem esperar" (os sites que ja estavam cadastrados quando o aviso chegou): mede como
+ *   antes, ate a pagina avisar uma recusa.
+ * Enquanto a pagina nao deu sinal, o t.js pergunta o modo ao painel (um pedido sem pagina, sem
+ * identificador e sem cookie). Num site que espera o Aceitar, ponha data-exige-aceite na tag
+ * <script> e nem essa pergunta sai.
+ *
+ * A pagina e quem pergunta e guarda a escolha; o t.js so obedece ao sinal, que ela da em toda
+ * visita:
  *   window.trkConsent = true;   // aceitou     (false = recusou; sem a variavel = nao respondeu)
  *   document.dispatchEvent(new CustomEvent('trk:consentimento', { detail: true }));
  * A variavel vale para quando o t.js ainda vai carregar; o evento, para quando ja carregou
@@ -34,8 +42,16 @@
   var PAINEL = new URL('.', script.src).href.replace(/\/$/, '');
   var CHAVE = 'trk_vid';
   var vid = null;
+  var RECUSA = 'trk_recusa'; // a pessoa recusou: o site que mede sem esperar nao recomeca
   var aceitou = false; // so o true da pagina muda isto
+  var livre = false; // o painel disse que este site mede sem esperar, e nao houve recusa
+  var fila = null; // o que aconteceu enquanto o painel nao respondeu o modo
   var geracao = 0; // muda quando a medicao para: resposta de antes nao grava nada
+
+  function medindo() { return aceitou || livre; }
+  function recusado() {
+    try { return !!localStorage.getItem(RECUSA); } catch (e) { return false; }
+  }
 
   function guardado() {
     try { return localStorage.getItem(CHAVE); } catch (e) { return null; }
@@ -64,7 +80,7 @@
   // O identificador vai no sck do link da Kiwify. Roda depois do script de atribuicao
   // da pagina (que remonta o link no clique), por isso escuta no document.
   function marcar(a) {
-    if (!aceitou || !vid) return;
+    if (!medindo() || !vid) return;
     try {
       var u = new URL(a.href);
       u.searchParams.set('sck', 'trk_' + vid);
@@ -81,11 +97,11 @@
     } catch (e) {}
   }
 
-  function postar(dados) {
+  function postar(dados, semCookie) {
     return fetch(PAINEL + '/coletar.php', {
       method: 'POST',
       body: JSON.stringify(dados),
-      credentials: 'include',
+      credentials: semCookie ? 'omit' : 'include',
       keepalive: true,
       headers: { 'Content-Type': 'text/plain' }
     });
@@ -96,22 +112,24 @@
   }
 
   function enviar(evento, detalhe, endereco) {
-    if (!aceitou) return;
+    if (fila) { if (fila.length < 50) fila.push([evento, detalhe, endereco]); return; }
+    if (!medindo()) return;
     var minha = geracao;
+    var dados = {
+      evento: evento,
+      detalhe: detalhe || '',
+      url: location.href.split('#')[0],
+      referrer: document.referrer,
+      utms: etiquetas(endereco),
+      vid: vid
+    };
+    if (aceitou) dados.consentimento = true;
     try {
-      postar({
-        consentimento: true,
-        evento: evento,
-        detalhe: detalhe || '',
-        url: location.href.split('#')[0],
-        referrer: document.referrer,
-        utms: etiquetas(endereco),
-        vid: vid
-      }).then(function (r) { return r.ok ? r.json() : null; })
+      postar(dados).then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (!d || !d.vid) return;
-          // O aceite foi retirado com o pedido no ar: a resposta acabou de regravar o cookie
-          if (!aceitou) { apagarCookie(); return; }
+          // A recusa veio com o pedido no ar: a resposta acabou de regravar o cookie
+          if (!medindo()) { apagarCookie(); return; }
           if (minha === geracao) {
             vid = d.vid;
             try { localStorage.setItem(CHAVE, vid); } catch (e) {}
@@ -126,6 +144,8 @@
   function parar() {
     geracao++;
     aceitou = false;
+    livre = false;
+    fila = null;
     vid = null;
     checkouts(desmarcar);
   }
@@ -133,19 +153,50 @@
   function consentir(sinal, peloEvento) {
     if (sinal === true) {
       if (aceitou) return;
+      var jaMedia = livre;
       aceitou = true;
+      livre = false;
+      // O que esperava a resposta do modo veio antes do aceite: descartado
+      fila = null;
+      try { localStorage.removeItem(RECUSA); } catch (e) {}
+      if (jaMedia) return;
+      geracao++;
       vid = guardado();
       enviar('PageView');
       checkouts(marcar);
     } else if (sinal === false) {
-      var tinha = aceitou || vid || guardado();
+      var tinha = medindo() || vid || guardado();
       parar();
+      try { localStorage.setItem(RECUSA, '1'); } catch (e) {}
       // Grava vazio antes de remover: assim as outras abas recebem o evento storage
       // mesmo quando o identificador ainda nao tinha sido guardado
       try { localStorage.setItem(CHAVE, ''); } catch (e) {}
       try { localStorage.removeItem(CHAVE); } catch (e) {}
       if (peloEvento || tinha) apagarCookie();
     }
+  }
+
+  // Sem sinal da pagina: pergunta o modo. So o "livre: true" do painel liga a medicao
+  function perguntar() {
+    if (script.hasAttribute && script.hasAttribute('data-exige-aceite')) return;
+    if (recusado()) return;
+    fila = [['PageView']];
+    var minha = geracao;
+    var responder = function (d) {
+      if (minha !== geracao || aceitou) return;
+      var espera = fila || [];
+      fila = null;
+      if (!d || d.livre !== true || window.trkConsent === false || recusado()) return;
+      livre = true;
+      vid = guardado();
+      espera.forEach(function (x) { enviar(x[0], x[1], x[2]); });
+      checkouts(marcar);
+    };
+    try {
+      postar({ modo: true }, true)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(responder, function () { responder(null); });
+    } catch (e) { responder(null); }
   }
 
   function alvo(e) {
@@ -159,7 +210,7 @@
 
   document.addEventListener('click', function (e) {
     var a = alvo(e);
-    if (!a || !aceitou) return;
+    if (!a || !(medindo() || fila)) return;
     var href = a.getAttribute('href') || '';
     var texto = (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (a.hasAttribute('data-bio')) enviar('BioClique', a.getAttribute('data-bio'));
@@ -177,14 +228,15 @@
   if (window.addEventListener) {
     // Recusa dada em outra aba do site
     window.addEventListener('storage', function (e) {
-      if (aceitou && (e.key === null || (e.key === CHAVE && !e.newValue))) parar();
+      if ((medindo() || fila) && (e.key === null || (e.key === CHAVE && !e.newValue) || (e.key === RECUSA && e.newValue))) parar();
     });
     // Voltar/Avancar traz a pagina da memoria, como estava antes de uma recusa
     window.addEventListener('pageshow', function (e) {
-      if (e.persisted && aceitou && (window.trkConsent === false || !guardado())) parar();
+      if (e.persisted && medindo() && (window.trkConsent === false || recusado() || (aceitou && !guardado()))) parar();
     });
   }
   consentir(window.trkConsent);
+  if (window.trkConsent !== true && window.trkConsent !== false) perguntar();
 
   // Permite que scripts do site enviem eventos customizados para o painel (ex.: VSL_Play, VSL_50)
   window.trk = function (evento, detalhe, endereco) {
@@ -193,7 +245,8 @@
   if (window.trkQueue && Array.isArray(window.trkQueue)) {
     while (window.trkQueue.length) {
       var item = window.trkQueue.shift();
-      if (item && item.aceito === true) enviar(item.evento, item.detalhe, item.endereco);
+      // Carimbado com o aceite vai sempre; sem carimbo, so espera a resposta do modo
+      if (item && (item.aceito === true || fila || livre)) enviar(item.evento, item.detalhe, item.endereco);
     }
   }
 })();
