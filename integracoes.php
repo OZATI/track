@@ -122,7 +122,7 @@ integracoes_topo($aba);
         <textarea class="integ-codigo" readonly rows="2" spellcheck="false" aria-label="Código do t.js"><?= e('<script src="' . $painel . '/t.js" defer></script>') ?></textarea>
         <button type="button" class="btn store-copy-btn" onclick="copiarCodigo(this)">Copiar script</button>
       </div>
-      <p class="suave">Nada é medido antes do aceite. O aviso de cookies do site chama isto no "Aceitar" e em toda visita de quem já aceitou (<code>false</code> na recusa):</p>
+      <p class="suave">Em site que espera o Aceitar (todo site novo; muda em Configurações → Cookies e aceite), nada é medido antes do aceite, e a tag pode levar <code>data-exige-aceite</code> para nenhum pedido sair antes. O aviso de cookies do site chama isto no "Aceitar" e em toda visita de quem já aceitou (<code>false</code> na recusa):</p>
       <div class="store-code-box">
         <textarea class="integ-codigo" readonly rows="2" spellcheck="false" aria-label="Sinal de aceite"><?= e("window.trkConsent = true;\ndocument.dispatchEvent(new CustomEvent('trk:consentimento', { detail: true }));") ?></textarea>
         <button type="button" class="btn store-copy-btn" onclick="copiarCodigo(this)">Copiar sinal</button>
