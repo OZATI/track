@@ -1,8 +1,12 @@
 <?php
 // Recebe os eventos das paginas de venda (enviados pelo t.js).
 //
-// Consentimento (LGPD): sem "consentimento": true no pedido, nada e gravado: nem cookie,
-// nem visitante, nem evento, nem contagem anonima. Com false, o cookie trk_vid e apagado.
+// Consentimento (LGPD), por site (lib/aceite.php, Configuracoes > Cookies e aceite):
+// - site que espera o Aceitar: sem "consentimento": true no pedido, nada e gravado: nem cookie,
+//   nem visitante, nem evento, nem contagem anonima.
+// - site que mede sem esperar (os que ja estavam cadastrados): grava tambem o pedido que nao
+//   traz o campo "consentimento", como antes.
+// Nos dois, false apaga o cookie trk_vid e nao grava nada.
 // (O limite de pedidos, abaixo, guarda um HMAC do IP contra abuso, apagado pelo cron depois de 24h.)
 //
 // Identidade do visitante: cookie trk_vid gravado por ESTE servidor. Quando a pagina
@@ -11,6 +15,7 @@
 // navegador e manda junto (o Safari pode apagar em 7 dias).
 
 require __DIR__ . '/lib/util.php';
+require __DIR__ . '/lib/aceite.php';
 
 // Lista fechada: o que o t.js e as paginas mandam. Nome fora dela e recusado. Quem instala
 // o painel pode somar nomes proprios em 'eventos_extras' no config.php.
@@ -68,9 +73,16 @@ if ($mesmoSite && filter_var($hostPainel, FILTER_VALIDATE_IP) === false && str_c
     $opcoes['domain'] = '.' . dominio_registravel($hostPainel);
 }
 
-// Antes de ler qualquer outra coisa do pedido: so segue quem aceitou (o true literal)
+// O t.js pergunta se este site espera o Aceitar. So responde: nao grava nada nem mexe em cookie
+if ($corpo === ['modo' => true]) {
+    responder_json(200, ['ok' => true, 'livre' => !aceite_exigido($hostOrigem)]);
+}
+
+// Antes de ler qualquer outra coisa do pedido: so segue quem aceitou (o true literal) ou o
+// pedido sem o campo, vindo de um site que mede sem esperar
 $consentimento = $corpo['consentimento'] ?? null;
-if ($consentimento !== true) {
+$semResposta = !array_key_exists('consentimento', $corpo) && !aceite_exigido($hostOrigem);
+if ($consentimento !== true && !$semResposta) {
     if ($consentimento === false && isset($_COOKIE['trk_vid'])) {
         setcookie('trk_vid', '', ['expires' => 1] + $opcoes);
     }
@@ -78,7 +90,11 @@ if ($consentimento !== true) {
 }
 
 $nome = texto($corpo['evento'] ?? '', 60);
-if (!in_array($nome, [...EVENTOS_CONHECIDOS, ...array_values((array)($cfg['eventos_extras'] ?? []))], true)) {
+// No site que mede sem esperar, o pedido sem o campo segue a regra de nomes de antes
+$nomeOk = $semResposta
+    ? preg_match('/^[A-Za-z][A-Za-z0-9_:\-]{0,59}$/', $nome) === 1
+    : in_array($nome, [...EVENTOS_CONHECIDOS, ...array_values((array)($cfg['eventos_extras'] ?? []))], true);
+if (!$nomeOk) {
     responder_json(400, ['ok' => false, 'erro' => 'evento desconhecido']);
 }
 
@@ -109,16 +125,20 @@ if ($ref !== '' && ($h = parse_url($ref, PHP_URL_HOST))) {
     $referrer = mb_substr(sem_email($h . ($interno ? (string)parse_url($ref, PHP_URL_PATH) : '')), 0, 300);
 }
 
-$detalhe = texto($corpo['detalhe'] ?? '', 200);
+$detalhe = sem_email(texto($corpo['detalhe'] ?? '', 200));
 // WebMCP: lista fechada, os nomes das ferramentas do site em 'webmcp_ferramentas' no config.php
 if ($nome === 'WebMCP') {
+    // Evento novo: so com o Aceitar, mesmo no site que mede sem esperar
+    if ($semResposta) {
+        responder_json(200, ['ok' => true, 'gravado' => false]);
+    }
     $detalhe = $corpo['detalhe'] ?? null;
     if (!is_string($detalhe) || !in_array($detalhe, (array)($cfg['webmcp_ferramentas'] ?? []), true)) {
         responder_json(400, ['ok' => false, 'erro' => 'ferramenta invalida']);
     }
 }
 // Secao: so um nome curto (letras, numeros, _ e -), sem frase, e-mail ou numero de documento
-if ($nome === 'Secao') {
+if ($nome === 'Secao' && !$semResposta) {
     $detalhe = $corpo['detalhe'] ?? null;
     if (!is_string($detalhe) || !preg_match('/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,59}$/uD', $detalhe) || preg_match('/\d{6}/', $detalhe)) {
         responder_json(400, ['ok' => false, 'erro' => 'secao invalida']);

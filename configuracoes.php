@@ -8,6 +8,7 @@ require __DIR__ . '/lib/util.php';
 require __DIR__ . '/lib/layout.php';
 require_once __DIR__ . '/lib/push.php';
 require_once __DIR__ . '/lib/orcamento.php';
+require_once __DIR__ . '/lib/aceite.php';
 
 exigir_login();
 
@@ -51,6 +52,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             definir_ajuste('o_que_mudou', $mudou !== '' ? $mudou : null);
             $aviso = 'Marco da mudança salvo.';
         }
+    } elseif (($_POST['acao'] ?? '') === 'aceite') {
+        if (!usuario_pode('integracoes')) {
+            http_response_code(403);
+            $erros[] = 'Só quem tem acesso a Integrações muda o aceite dos sites.';
+        } else {
+            $exige = [];
+            $recebidos = is_array($_POST['exige'] ?? null) ? $_POST['exige'] : [];
+            foreach (aceite_cadastrados() as $h) {
+                $v = $recebidos[$h] ?? null;
+                if ($v === '1' || $v === '0') {
+                    $exige[$h] = $v === '1';
+                }
+            }
+            aceite_salvar($exige);
+            $aviso = 'Aceite dos sites salvo.';
+        }
     }
 }
 
@@ -69,9 +86,12 @@ $oQueMudou = ajuste('o_que_mudou') ?? '';
 // Secoes (casca: lateral de Configuracoes, lib/casca.php): cada cartao e uma secao, aberta por ?s=. Os cartoes das outras ficam no HTML com
 // `hidden` (os formularios continuam inteiros: salvar nunca apaga o que a secao aberta nao mostra) e a gravacao e a mesma de antes.
 $secao = casca_config_atual();
+if ($secao === 'aceite' && !usuario_pode('integracoes')) {
+    $secao = 'notificacoes';
+}
 $de = casca_config_de();
 $qs = casca_config_qs($secao, $de);
-$tituloSecao = ['aparencia' => 'Aparência e tema', 'notificacoes' => 'Notificações', 'aplicativo' => 'Aplicativo', 'orcamento' => 'Orçamento pelo painel', 'marco' => 'Antes × depois'][$secao];
+$tituloSecao = ['aparencia' => 'Aparência e tema', 'notificacoes' => 'Notificações', 'aplicativo' => 'Aplicativo', 'orcamento' => 'Orçamento pelo painel', 'marco' => 'Antes × depois', 'aceite' => 'Cookies e aceite'][$secao];
 $oculta = fn(string $s) => $secao === $s ? '' : ' hidden';
 
 // Uma opcao Mostrar/Esconder ou Habilitado/Desabilitado, com o (i)
@@ -136,6 +156,25 @@ abas_painel('configuracoes');
       <label class="cfg-campo"><span>O que mudou</span><input type="text" name="o_que_mudou" maxlength="100" value="<?= e($oQueMudou) ?>" placeholder="Ex.: VSL removida da /oferta/"></label>
       <button type="submit">Salvar marco</button>
     </form>
+
+    <?php if (usuario_pode('integracoes')): $sitesAceite = aceite_cadastrados(); ?>
+    <form method="post" action="configuracoes.php?<?= e($qs) ?>" class="cartao"<?= $oculta('aceite') ?>>
+      <h2><?= com_info('Cookies e aceite', 'Escolha, por site, se o painel espera a pessoa tocar em Aceitar no aviso de cookies para começar a medir.') ?></h2>
+      <input type="hidden" name="csrf" value="<?= e(token_csrf()) ?>"><input type="hidden" name="acao" value="aceite">
+      <?php if (!$sitesAceite): ?>
+      <p class="suave">Nenhum site cadastrado ainda.</p>
+      <?php endif; ?>
+      <?php foreach ($sitesAceite as $h): $ex = aceite_exigido($h); ?>
+      <label class="cfg-campo"><span><?= e($h) ?></span><select name="exige[<?= e($h) ?>]">
+        <option value="0"<?= !$ex ? ' selected' : '' ?>>Mede sem esperar</option>
+        <option value="1"<?= $ex ? ' selected' : '' ?>>Espera o Aceitar</option>
+      </select></label>
+      <?php endforeach; ?>
+      <p class="suave"><b>Espera o Aceitar:</b> nada é medido até o aviso de cookies do site avisar que a pessoa aceitou. Só ligue com o aviso já funcionando nas páginas, senão a medição desse site para.</p>
+      <p class="suave"><b>Mede sem esperar:</b> mede como antes. Se o aviso do site avisar uma recusa, para e apaga o identificador.</p>
+      <?php if ($sitesAceite): ?><button type="submit">Salvar</button><?php endif; ?>
+    </form>
+    <?php endif; ?>
   </div>
 
   <form method="post" action="configuracoes.php?<?= e($qs) ?>" class="cfg-grade"<?= $oculta('notificacoes') ?>>

@@ -1,4 +1,5 @@
-// Confere o t.js sem navegador: nada antes do aceite, e limpeza na recusa.
+// Confere o t.js sem navegador: nada antes do aceite no site que espera o Aceitar, medicao de
+// antes no site que mede sem esperar, e limpeza na recusa nos dois.
 // Uso: node tests/consentimento.js
 'use strict';
 const fs = require('fs');
@@ -9,12 +10,13 @@ const VID = 'a'.repeat(32);
 
 function pagina(antes = {}) {
   const guarda = new Map(Object.entries(antes.localStorage || {}));
-  const pedidos = [], leituras = [], ouvintes = {};
+  const pedidos = [], perguntas = [], leituras = [], ouvintes = {};
   const link = { tagName: 'A', textContent: 'Comprar', href: antes.href || 'https://pay.kiwify.com.br/x?sck=' + (antes.sck || ''),
     classList: { contains: () => false }, hasAttribute: () => false,
     getAttribute() { return this.href; }, closest() { return this; } };
   const document = {
-    currentScript: { src: 'https://track.exemplo.com.br/t.js' }, referrer: '',
+    currentScript: { src: 'https://track.exemplo.com.br/t.js',
+      hasAttribute: (a) => a === 'data-exige-aceite' && !!antes.atributo }, referrer: '',
     querySelectorAll: (s) => (s === '[data-trk-secao]' ? antes.secoes || [] : [link]),
     addEventListener: (tipo, f) => (ouvintes[tipo] = ouvintes[tipo] || []).push(f),
   };
@@ -27,27 +29,34 @@ function pagina(antes = {}) {
       setItem: (k, v) => guarda.set(k, v), removeItem: (k) => guarda.delete(k),
     },
     fetch: (url, op) => {
-      pedidos.push(JSON.parse(op.body));
-      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, vid: VID }) });
+      const corpo = JSON.parse(op.body);
+      let resposta = { ok: true, vid: VID };
+      if (corpo.modo) {
+        perguntas.push({ corpo, credentials: op.credentials });
+        if (antes.semRede) return Promise.reject(new Error('sem rede'));
+        resposta = { ok: true, livre: antes.livre === true };
+      } else pedidos.push(corpo);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(resposta) });
     },
   });
   const disparar = (tipo, ev) => (ouvintes[tipo] || []).forEach((f) => f(ev));
   return {
-    window, guarda, pedidos, leituras, link, disparar,
+    window, guarda, pedidos, perguntas, leituras, link, disparar,
     clicar: () => { disparar('pointerdown', { target: link }); disparar('click', { target: link }); },
     sinal: (v) => disparar('trk:consentimento', { detail: v }),
   };
 }
-const espera = () => new Promise((r) => setTimeout(r, 0));
+const espera = () => new Promise((r) => setTimeout(r, 5));
 const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.consentimento);
 
 (async () => {
-  // Sem resposta: nem pedido, nem identificador (lido ou gravado), nem sck
-  let p = pagina({ window: { trkQueue: [{ evento: 'Secao', detalhe: 'preco' }] } });
+  // ----- Site que espera o Aceitar
+  // Sem resposta, com data-exige-aceite: nem pedido, nem pergunta, nem identificador (lido ou gravado), nem sck
+  let p = pagina({ atributo: true, window: { trkQueue: [{ evento: 'Secao', detalhe: 'preco' }] } });
   p.clicar();
   p.window.trk('VSL_Play');
   await espera();
-  assert.deepStrictEqual([p.pedidos.length, p.leituras.length, p.guarda.size], [0, 0, 0]);
+  assert.deepStrictEqual([p.pedidos.length, p.perguntas.length, p.leituras.length, p.guarda.size], [0, 0, 0, 0]);
   assert.strictEqual(p.link.href, 'https://pay.kiwify.com.br/x?sck=');
   for (const v of ['true', 1, {}, null]) p.sinal(v);
   assert.strictEqual(p.pedidos.length, 0);
@@ -70,7 +79,7 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
   p.window.trk('VSL_50');
   await espera();
   assert.deepStrictEqual(nomes(p), ['PageView', 'CliqueCheckout', 'consentimento:false']);
-  assert.strictEqual(p.guarda.size, 0);
+  assert.deepStrictEqual([...p.guarda], [['trk_recusa', '1']]);
   assert.ok(!p.link.href.includes('trk_'));
 
   // Fila da pagina: so o que foi carimbado com o aceite; o que entrou antes dele nao vai
@@ -84,7 +93,7 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
   p.sinal(false);
   await espera();
   await espera();
-  assert.strictEqual(p.guarda.size, 0);
+  assert.ok(!p.guarda.has('trk_vid'));
   // e, como a resposta regravou o cookie, o pedido de apagar sai de novo
   assert.deepStrictEqual(nomes(p), ['PageView', 'consentimento:false', 'consentimento:false']);
 
@@ -185,6 +194,135 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
     p.sinal(false);
     assert.strictEqual(p.link.href, href);
   }
+
+  // Sem o atributo, o painel diz que o site espera o Aceitar: so a pergunta sai, vazia e sem
+  // cookie, e nada e medido, nem depois da resposta
+  p = pagina({ window: { trkQueue: [{ evento: 'VSL_Play' }] } });
+  p.clicar();
+  p.window.trk('VSL_25');
+  await espera();
+  p.clicar();
+  p.window.trk('VSL_50');
+  await espera();
+  assert.deepStrictEqual(p.perguntas, [{ corpo: { modo: true }, credentials: 'omit' }]);
+  assert.strictEqual(p.pedidos.length, 0);
+  assert.ok(!p.leituras.includes('trk_vid'));
+  assert.strictEqual(p.guarda.size, 0);
+  assert.ok(!p.link.href.includes('trk_'));
+  p.sinal(true);
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView']);
+
+  // Painel fora do ar na pergunta: nao mede
+  p = pagina({ semRede: true });
+  await espera();
+  p.window.trk('VSL_50');
+  await espera();
+  assert.strictEqual(p.pedidos.length, 0);
+
+  // Aceite chegou antes da resposta do modo: um PageView so, com o aceite
+  p = pagina({ livre: true });
+  p.sinal(true);
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView']);
+  assert.strictEqual(p.pedidos[0].consentimento, true);
+
+  // ----- Site antigo, sem aviso de cookies nenhum: mede como antes
+  p = pagina({ livre: true, window: { trkQueue: [{ evento: 'VSL_Play' }] } });
+  p.clicar();
+  p.window.trk('EventoDoSite');
+  assert.strictEqual(p.pedidos.length, 0);
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView', 'VSL_Play', 'CliqueCheckout', 'EventoDoSite']);
+  assert.ok(p.pedidos.every((d) => !('consentimento' in d)));
+  assert.strictEqual(p.guarda.get('trk_vid'), VID);
+  assert.ok(p.link.href.endsWith('sck=trk_' + VID));
+  p.clicar();
+  p.window.trk('VSL_50');
+  assert.deepStrictEqual(nomes(p).slice(4), ['CliqueCheckout', 'VSL_50']);
+  assert.strictEqual(p.pedidos[4].vid, VID);
+
+  // Visitante que ja era medido continua o mesmo
+  p = pagina({ livre: true, localStorage: { trk_vid: 'b'.repeat(32) } });
+  await espera();
+  assert.strictEqual(p.pedidos[0].vid, 'b'.repeat(32));
+
+  // Aceitar num site que ja media: nao repete o PageView, e o que vem depois leva o aceite
+  p = pagina({ livre: true });
+  await espera();
+  p.sinal(true);
+  p.window.trk('VSL_50');
+  assert.deepStrictEqual(nomes(p), ['PageView', 'VSL_50']);
+  assert.strictEqual(p.pedidos[1].consentimento, true);
+
+  // Recusa num site que media sem esperar: apaga, para, e nao recomeca na visita seguinte
+  p = pagina({ livre: true });
+  await espera();
+  p.sinal(false);
+  p.clicar();
+  p.window.trk('VSL_50');
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView', 'consentimento:false']);
+  assert.deepStrictEqual([...p.guarda], [['trk_recusa', '1']]);
+  assert.ok(!p.link.href.includes('trk_'));
+  p = pagina({ livre: true, localStorage: { trk_recusa: '1' } });
+  p.clicar();
+  await espera();
+  assert.deepStrictEqual([p.perguntas.length, p.pedidos.length], [0, 0]);
+  // ate a pessoa aceitar
+  p.sinal(true);
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView']);
+  assert.ok(!p.guarda.has('trk_recusa'));
+
+  // Recusa enquanto o painel ainda nao respondeu o modo: nada sai
+  p = pagina({ livre: true });
+  p.window.trk('VSL_25');
+  p.sinal(false);
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['consentimento:false']);
+
+  // Recusa em outra aba para esta tambem
+  p = pagina({ livre: true });
+  await espera();
+  p.disparar('storage', { key: 'trk_recusa', newValue: '1' });
+  p.clicar();
+  p.window.trk('VSL_50');
+  assert.deepStrictEqual(nomes(p), ['PageView']);
+  assert.ok(!p.link.href.includes('trk_'));
+
+  // Voltar do navegador depois de uma recusa
+  p = pagina({ livre: true });
+  await espera();
+  p.disparar('pageshow', { persisted: true });
+  p.window.trk('VSL_25');
+  await espera();
+  p.guarda.set('trk_recusa', '1');
+  p.disparar('pageshow', { persisted: true });
+  p.window.trk('VSL_50');
+  assert.deepStrictEqual(nomes(p), ['PageView', 'VSL_25']);
+
+  // Rolagem e coisa nova: no site que mede sem esperar, so observa depois do Aceitar
+  obs.length = 0;
+  p = pagina({ livre: true, window: { IntersectionObserver: Observador }, secoes: [secao] });
+  await espera();
+  assert.deepStrictEqual(nomes(p), ['PageView']);
+  assert.strictEqual(obs.length, 0);
+  p.sinal(true);
+  assert.strictEqual(obs.length, 1);
+  obs[0].f([{ isIntersecting: true, target: secao }]);
+  assert.deepStrictEqual(nomes(p), ['PageView', 'Secao']);
+  assert.strictEqual(p.pedidos[1].consentimento, true);
+
+  // Stripe e coisa nova: no site que mede sem esperar, o identificador so entra depois do Aceitar
+  p = pagina({ livre: true, href: 'https://buy.stripe.com/abc' });
+  await espera();
+  p.clicar();
+  await espera();
+  assert.strictEqual(p.guarda.get('trk_vid'), VID);
+  assert.strictEqual(p.link.href, 'https://buy.stripe.com/abc');
+  p.sinal(true);
+  assert.strictEqual(p.link.href, 'https://buy.stripe.com/abc?client_reference_id=trk_' + VID);
 
   console.log('consentimento.js: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
