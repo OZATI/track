@@ -57,8 +57,12 @@
   }
 
   function ehCheckout(a) {
-    var href = a.getAttribute('href') || '';
-    return a.classList.contains('js-checkout') || href.indexOf('pay.kiwify.com.br') !== -1 || href.indexOf('buy.stripe.com') !== -1;
+    if (a.classList.contains('js-checkout')) return true;
+    // Pelo dominio inteiro: o endereco de outro site pode conter o nome do checkout
+    try {
+      var h = new URL(a.href).hostname;
+      return h === 'pay.kiwify.com.br' || h === 'buy.stripe.com';
+    } catch (e) { return false; }
   }
   // Parametro do identificador: o link de pagamento da Stripe devolve client_reference_id; a Kiwify, sck
   function parametro(u) {

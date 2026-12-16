@@ -4,6 +4,7 @@
 //
 //   rk_test_Leitura0000000000   -> le tudo
 //   rk_test_SemFaturas00000000  -> sem permissao de ler faturas (403)
+//   rk_test_Concorrente00000000 -> le tudo vazio e, no meio do teste da chave, muda a config do painel
 
 header('Content-Type: application/json');
 $sai = function (int $status, array $corpo): void {
@@ -17,8 +18,20 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 $rota = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $chave = preg_replace('/^Bearer /', '', $_SERVER['HTTP_AUTHORIZATION'] ?? '');
-if (!in_array($chave, ['rk_test_Leitura0000000000', 'rk_test_SemFaturas00000000'], true)) {
+if (!in_array($chave, ['rk_test_Leitura0000000000', 'rk_test_SemFaturas00000000', 'rk_test_Concorrente00000000'], true)) {
     $sai(401, ['error' => ['message' => 'Invalid API Key']]);
+}
+if ($chave === 'rk_test_Concorrente00000000') {
+    if ($rota === '/v1/charges') {
+        $arq = getenv('TRACK_DADOS') . '/config.php';
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($arq, true);
+        }
+        $cfg = require $arq;
+        $cfg['mudou_no_meio'] = 'sim';
+        file_put_contents($arq, "<?php\nreturn " . var_export($cfg, true) . ";\n");
+    }
+    $sai(200, ['object' => 'list', 'has_more' => false, 'data' => []]);
 }
 if ($chave === 'rk_test_SemFaturas00000000' && $rota === '/v1/invoices') {
     $sai(403, ['error' => ['message' => 'The provided key does not have the required permissions']]);
@@ -57,6 +70,15 @@ switch (true) {
         $sai(200, ['id' => 'price_hist', 'metadata' => [], 'product' => ['id' => 'prod_hist', 'name' => 'Plano Teste EUA', 'metadata' => ['negocio' => 'saas']]]);
     case $rota === '/v1/prices/price_ff':
         $sai(200, ['id' => 'price_ff', 'metadata' => ['negocio' => 'fitnessflag'], 'product' => ['id' => 'prod_ff', 'name' => 'Fitness Flag Teste', 'metadata' => []]]);
+    // Reembolsos e contestacoes em duas paginas: o que importa vem na segunda
+    case $rota === '/v1/refunds' && ($_GET['limit'] ?? '') === '100':
+        $sai(200, empty($_GET['starting_after'])
+            ? ['object' => 'list', 'has_more' => true, 'data' => [['id' => 're_1', 'charge' => null]]]
+            : $lista([['id' => 're_2', 'charge' => ['id' => 'ch_hist2', 'payment_intent' => 'pi_hist2', 'amount_refunded' => 500]]]));
+    case $rota === '/v1/disputes' && ($_GET['limit'] ?? '') === '100':
+        $sai(200, empty($_GET['starting_after'])
+            ? ['object' => 'list', 'has_more' => true, 'data' => [['id' => 'dp_1']]]
+            : $lista([['id' => 'dp_2', 'payment_intent' => 'pi_hist2', 'status' => 'won']]));
     case in_array($rota, ['/v1/charges', '/v1/checkout/sessions', '/v1/invoices', '/v1/refunds', '/v1/disputes', '/v1/prices', '/v1/products', '/v1/balance_transactions'], true):
         $sai(200, $lista([]));
 }

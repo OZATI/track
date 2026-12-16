@@ -29,6 +29,13 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $whsec = trim((string)($_POST['whsec'] ?? '')) ?: (string)($antes['whsec'] ?? '');
         $rk = trim((string)($_POST['rk'] ?? '')) ?: (string)($antes['rk'] ?? '');
         $live = ($_POST['modo'] ?? 'teste') === 'real';
+        // A mesma conta em dois apelidos contaria cada venda duas vezes
+        $repetida = false;
+        foreach ($contas as $outro => $o) {
+            if ((string)$outro !== $apelido && (($rk !== '' && $rk === (string)($o['rk'] ?? '')) || ($whsec !== '' && $whsec === (string)($o['whsec'] ?? '')))) {
+                $repetida = true;
+            }
+        }
         if (preg_match('/^sk_/', $rk)) {
             $erros[] = 'Essa é a chave secreta (sk_), que pode mexer no dinheiro da conta. Crie uma chave restrita (rk_) só com leitura. Nada foi salvo.';
         } elseif ($rk !== '' && !stripe_chave_valida($rk)) {
@@ -37,12 +44,23 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $erros[] = 'A chave é do modo ' . (str_starts_with($rk, 'rk_live_') ? 'real' : 'de teste') . ' e a conta está marcada como ' . ($live ? 'real' : 'de teste') . '. Nada foi salvo.';
         } elseif (!stripe_segredo_valido($whsec)) {
             $erros[] = 'O segredo do webhook começa com whsec_. Copie na Stripe, na página do endpoint. Nada foi salvo.';
+        } elseif ($repetida) {
+            $erros[] = 'Essa chave ou esse segredo de webhook já está em outra conta do painel. Cada conta da Stripe entra uma vez só. Nada foi salvo.';
         } elseif ($antes && !empty($antes['livemode']) !== $live) {
             $erros[] = 'Essa conta já existe no outro modo. Use outro apelido (ex.: ' . $apelido . '-teste), para venda de teste não se misturar com venda real.';
         } else {
             try {
                 if ($rk !== '' && $rk !== (string)($antes['rk'] ?? '')) {
                     stripe_api_testar($rk);
+                }
+                // Relida agora: o teste da chave demora, e regravar a config de antes dele desfaria
+                // o que mudou no meio (usuario removido, senha trocada, acesso retirado)
+                if (function_exists('opcache_invalidate')) {
+                    @opcache_invalidate(track_arquivo_config(), true);
+                }
+                $cfg = track_config(true);
+                if (!$cfg) {
+                    throw new RuntimeException('Não foi possível ler a configuração do painel.');
                 }
                 $cfg['stripe_contas'][$apelido] = ['nome' => $nome, 'whsec' => $whsec, 'rk' => $rk, 'livemode' => $live,
                     'salva_em' => agora_utc(), 'salva_por' => usuario_atual()];

@@ -283,6 +283,13 @@ function stripe_gravar(array $dados, bool $temVenda): void
     $db = track_db();
     $agora = agora_utc();
     $c = fn(string $k) => $dados[$k] ?? null;
+    // Os ids da Stripe sao unicos: pagamento ja guardado por outro apelido (duas chaves da mesma
+    // conta) nao entra de novo
+    $st = $db->prepare("SELECT 1 FROM stripe_vendas WHERE conta <> ? AND (substr(pedido, length(conta) + 9) = ? OR pi = ?) LIMIT 1");
+    $st->execute([$dados['conta'], substr($dados['pedido'], strlen('stripe:' . $dados['conta'] . ':')), $c('pi')]);
+    if ($st->fetchColumn()) {
+        return;
+    }
     $db->prepare("INSERT INTO stripe_vendas (pedido, conta, livemode, tipo, base, status, moeda, valor, produto, negocio, preco, pagamento, visitante, assinatura, pi, sessao, criada_em, aprovada_em, atualizada_em)
                   VALUES (:pedido, :conta, :livemode, :tipo, :base, :base, :moeda, :valor, :produto, :negocio, :preco, :pagamento, :visitante, :assinatura, :pi, :sessao, :criada, :aprovada, :agora)
                   ON CONFLICT (pedido) DO UPDATE SET

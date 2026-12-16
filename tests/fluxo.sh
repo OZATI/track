@@ -2174,6 +2174,33 @@ txt=$(sem_tags "$r")
 confere "$(tem 'US\$ 12,00' "$txt")" "sem escolher modo, aparecem as vendas reais"
 confere "$([ "$(tem 'Plano Teste EUA' "$txt")" != "0" ]; echo $?)" "venda de teste não se mistura com as reais"
 confere "$(tem 'Pelo identificador' "$txt")" "venda da Stripe em real é conferida pelo identificador"
+# Reembolsos e contestacoes alem da primeira pagina
+nv=$(sql "SELECT reembolsado, disputa FROM stripe_reversoes WHERE conta = 'sandbox' AND pi = 'pi_hist2'")
+confere "$([ "$nv" = "500|won" ]; echo $?)" "reembolso e contestação da segunda página da Stripe entram ($nv)"
+
+# A mesma conta nao entra por dois apelidos
+r=$(salvar_stripe brasil2 real "$WH_REAL" "")
+confere "$(tem 'já está em outra conta do painel' "$r")" "segredo de webhook de outra conta é recusado"
+r=$(salvar_stripe sandbox2 teste "whsec_OutroSegredo0000000000" "rk_test_Leitura0000000000")
+confere "$(tem 'já está em outra conta do painel' "$r")" "chave de leitura de outra conta é recusada"
+r=$(salvar_stripe brasil2 real "whsec_SegundoApelido00000000" "")
+confere "$(tem 'Conta salva' "$r")" "segunda conta, com segredo próprio, é aceita"
+sleep 3
+antes=$(sql "SELECT COUNT(*) FROM stripe_vendas")
+enviar_stripe brasil2 "whsec_SegundoApelido00000000" evt_dup1 invoice.paid "$AGORA" true "{\"id\":\"in_sub2\",\"amount_paid\":2900,\"currency\":\"brl\",\"billing_reason\":\"subscription_cycle\",\"created\":$AGORA,\"subscription\":\"sub_1\"}" >/dev/null
+confere "$([ "$(sql "SELECT COUNT(*) FROM stripe_vendas")|$(sql "SELECT COUNT(*) FROM vendas WHERE conta = 'brasil2'")" = "$antes|0" ]; echo $?)" "o mesmo pagamento por outro apelido não conta duas vezes"
+curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=remover" --data-urlencode "apelido=brasil2" "$URL/stripe-api.php" >/dev/null
+sleep 3
+
+# Config mudada por outra pessoa enquanto a chave e testada: salvar a conta nao pode desfazer
+r=$(salvar_stripe corrida teste "whsec_ContaCorrida0000000000" "rk_test_Concorrente00000000")
+confere "$(tem 'Conta salva' "$r")" "conta com chave nova é salva depois do teste da chave"
+# shellcheck disable=SC2086
+nv=$(cd "$RAIZ" && "$PHP" $PHP_FLAGS -r 'require "lib/util.php"; $c = track_config(); echo ($c["mudou_no_meio"] ?? "desfeito"), "|", isset($c["stripe_contas"]["corrida"]) ? "tem" : "falta";')
+confere "$([ "$nv" = "sim|tem" ]; echo $?)" "mudança na configuração feita durante o teste da chave não é desfeita ($nv)"
+curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=remover" --data-urlencode "apelido=corrida" "$URL/stripe-api.php" >/dev/null
+sleep 3
+
 r=$(curl -s -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "acao=remover" --data-urlencode "apelido=sandbox" "$URL/stripe-api.php")
 confere "$(tem 'as vendas já guardadas ficam' "$r")" "remover a conta não apaga as vendas"
 sleep 3

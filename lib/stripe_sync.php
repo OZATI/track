@@ -62,6 +62,24 @@ function stripe_api_get(string $rk, string $caminho, array $parametros = []): ar
     throw new RuntimeException('A Stripe respondeu com erro (' . $status . ').');
 }
 
+// Uma lista inteira, pagina por pagina (ate 5.000 itens)
+function stripe_api_todos(string $rk, string $caminho, array $parametros = []): array
+{
+    $todos = [];
+    $par = ['limit' => 100] + $parametros;
+    for ($pagina = 0; $pagina < 50; $pagina++) {
+        $r = stripe_api_get($rk, $caminho, $par);
+        $lista = is_array($r['data'] ?? null) ? array_values(array_filter($r['data'], 'is_array')) : [];
+        $todos = array_merge($todos, $lista);
+        $ultimo = $lista ? (string)(end($lista)['id'] ?? '') : '';
+        if (empty($r['has_more']) || $ultimo === '') {
+            break;
+        }
+        $par['starting_after'] = $ultimo;
+    }
+    return $todos;
+}
+
 // Confere a chave lendo uma linha de cada lista que o painel usa
 function stripe_api_testar(string $rk): void
 {
@@ -232,17 +250,15 @@ function stripe_sincronizar_conta(string $conta, string $rk): array
         $def('cursor', $cursor);
     }
     // Reembolso de venda antiga: a cobranca nao volta na janela, o reembolso sim
-    $recente = time() - 30 * 86400;
-    $refunds = stripe_api_get($rk, 'refunds', ['limit' => 100, 'created' => ['gte' => $recente], 'expand' => ['data.charge']]);
-    foreach (is_array($refunds['data'] ?? null) ? $refunds['data'] : [] as $re) {
+    $refunds = stripe_api_todos($rk, 'refunds', ['created' => ['gte' => time() - 30 * 86400], 'expand' => ['data.charge']]);
+    foreach ($refunds as $re) {
         $ch = is_array($re['charge'] ?? null) ? $re['charge'] : null;
         $pi = $ch ? (stripe_id($ch['payment_intent'] ?? null, 'pi') ?? stripe_id($ch['id'] ?? null, 'ch')) : null;
         if ($pi && ($valor = stripe_inteiro($ch['amount_refunded'] ?? null)) > 0) {
             stripe_reverter($conta, $pi, $valor, null, 0);
         }
     }
-    $disputas = stripe_api_get($rk, 'disputes', ['limit' => 100]);
-    foreach (is_array($disputas['data'] ?? null) ? $disputas['data'] : [] as $d) {
+    foreach (stripe_api_todos($rk, 'disputes') as $d) {
         $pi = stripe_id($d['payment_intent'] ?? null, 'pi') ?? stripe_id($d['charge'] ?? null, 'ch');
         if ($pi && is_string($d['status'] ?? null) && preg_match('/^[a-z_]{1,40}$/', $d['status'])) {
             stripe_reverter($conta, $pi, null, $d['status'], time());

@@ -108,7 +108,7 @@ function stripe_secao(PDO $db, string $periodo, array $parLink): void
         $vis = $v['visitante']
             ? '<a href="' . e(link_visitante($v['visitante'], $parLink)) . '">' . e(substr($v['visitante'], 0, 8)) . '</a>'
             : '<span class="suave">—</span>';
-        echo '<tr><td>' . e(data_local($v['criada_em'])) . '</td><td>' . e($v['negocio'] ?? '—') . '</td><td>' . e($v['produto'] ?? '—') . '</td>'
+        echo '<tr><td>' . e(data_local($v['criada_em'])) . '</td><td>' . e($v['negocio'] ?? '—') . '</td><td' . ($v['produto'] !== null ? ' data-produto-privado' : '') . '>' . e($v['produto'] ?? '—') . '</td>'
             . '<td>' . $valor . '</td><td>' . e($v['moeda']) . '</td><td>' . $liquido . '</td><td><span class="selo ' . $cls . '">' . e($sit) . '</span></td>'
             . '<td>' . e($tipos[$v['tipo']] ?? $v['tipo']) . '</td><td>' . e($v['conta']) . '</td><td>' . $vis . '</td></tr>';
     }

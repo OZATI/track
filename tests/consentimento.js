@@ -167,6 +167,15 @@ const nomes = (p) => p.pedidos.map((d) => d.evento || 'consentimento:' + d.conse
   p.sinal(false);
   assert.strictEqual(p.link.href, STRIPE);
 
+  // Endereco de outro site que so contem o nome do checkout nao recebe o identificador
+  for (const href of ['https://outro-site.example/pagina?ref=buy.stripe.com', 'https://buy.stripe.com.outro-site.example/pagar',
+    'https://outro-site.example/?u=pay.kiwify.com.br', 'https://pay.kiwify.com.br.outro-site.example/x']) {
+    p = pagina({ href, window: { trkConsent: true } });
+    await espera();
+    p.clicar();
+    assert.strictEqual(p.link.href, href, href);
+  }
+
   // client_reference_id ou sck que outro pos nao e trocado nem apagado
   for (const href of ['https://buy.stripe.com/x?client_reference_id=parceiro7', 'https://pay.kiwify.com.br/x?sck=parceiro7']) {
     p = pagina({ href, window: { trkConsent: true } });
