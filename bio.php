@@ -125,7 +125,7 @@ echo '</tbody></table>' . tabela_card_fim('link', 'links');
 $opcoes = fn(array $lista, string $atual) => implode('', array_map(fn($k, $rot) => '<option value="' . e($k) . '"' . ($k === $atual ? ' selected' : '') . '>' . e($rot) . '</option>', array_keys($lista), $lista));
 echo '<section class="cartao" id="link"><h2>' . ($editar ? 'Editar o link "' . e($editar['titulo']) . '"' : 'Novo link') . '</h2>'
     . '<form method="post" action="' . e($volta) . '" class="bio-form">' . $csrf . '<input type="hidden" name="acao" value="salvar">' . ($editar ? '<input type="hidden" name="id" value="' . (int)$editar['id'] . '">' : '')
-    . '<label>Título <input name="titulo" required maxlength="80" value="' . e($val('titulo')) . '" placeholder="Ex.: Drive de Projetos (+200 Projetos)"></label>'
+    . '<label>Título <input name="titulo" required maxlength="80" value="' . e($val('titulo')) . '" placeholder="Ex.: Kit de planilhas (+50 modelos)"></label>'
     . '<label>Descrição <input name="subtitulo" maxlength="160" value="' . e($val('subtitulo')) . '" placeholder="Uma linha embaixo do título"></label>'
     . '<label>' . com_info('Endereço', 'https://..., mailto:, tel: ou um caminho do próprio site (ex.: /app/), que ganha as etiquetas da bio. Com o ícone WhatsApp e o endereço vazio, usa o WhatsApp cadastrado abaixo.') . ' <input name="url" maxlength="500" value="' . e($val('url')) . '" placeholder="/app/ ou https://..." inputmode="url"></label>'
     . '<label>' . com_info('Etiqueta', 'O selo no canto do cartão (ex.: Mais vendido). Vazio: sem selo.') . ' <input name="destaque" maxlength="30" value="' . e($val('destaque')) . '"></label>'
@@ -139,14 +139,14 @@ echo '<section class="cartao" id="link"><h2>' . ($editar ? 'Editar o link "' . e
 echo '<section class="cartao" id="pagina"><h2>' . com_info('Textos e redes da página', 'O que aparece no topo e no rodapé da página de links. O WhatsApp vale para o botão verde, o ícone do rodapé e os links com o ícone WhatsApp sem endereço. Sem número, eles saem da página.') . '</h2>'
     . '<form method="post" action="' . e($volta) . '" class="bio-form">' . $csrf . '<input type="hidden" name="acao" value="config">'
     . '<label>Nome <input name="nome" maxlength="200" value="' . e($cfg['nome']) . '"></label>'
-    . '<label>Selo <input name="selo" maxlength="200" value="' . e($cfg['selo']) . '" placeholder="Ex.: Drive de Projetos • Engenharia Civil"></label>'
+    . '<label>Selo <input name="selo" maxlength="200" value="' . e($cfg['selo']) . '" placeholder="Ex.: Sua marca • Sua área"></label>'
     . '<label>Chamada (em negrito) <input name="chamada" maxlength="200" value="' . e($cfg['chamada']) . '"></label>'
     . '<label>Texto <input name="texto" maxlength="300" value="' . e($cfg['texto']) . '"></label>'
     . '<label>' . com_info('WhatsApp', 'Com o código do país e o DDD, só números (ex.: 5581987654321).') . ' <input name="whatsapp" inputmode="tel" maxlength="20" value="' . e($cfg['whatsapp']) . '" placeholder="5581987654321"></label>'
     . '<label>Mensagem do WhatsApp <input name="whatsapp_msg" maxlength="200" value="' . e($cfg['whatsapp_msg']) . '"></label>'
     . '<label>Instagram <input name="instagram" maxlength="200" value="' . e($cfg['instagram']) . '" placeholder="https://www.instagram.com/..."></label>'
     . '<label>LinkedIn <input name="linkedin" maxlength="200" value="' . e($cfg['linkedin']) . '" placeholder="https://www.linkedin.com/in/..."></label>'
-    . '<label>' . com_info('Endereço da página', 'Onde a página está no ar (ex.: https://engdesk.pro/bio/). Serve para contar as visitas e para o botão Ver a página.') . ' <input name="endereco" maxlength="200" value="' . e($cfg['endereco']) . '" placeholder="https://seusite.com/bio/"></label>'
+    . '<label>' . com_info('Endereço da página', 'Onde a página está no ar (ex.: https://exemplo.com.br/bio/). Serve para contar as visitas e para o botão Ver a página.') . ' <input name="endereco" maxlength="200" value="' . e($cfg['endereco']) . '" placeholder="https://seusite.com/bio/"></label>'
     . '<div class="linha-botoes"><button type="submit">Salvar textos e redes</button></div></form></section>';
 ?>
 </main>

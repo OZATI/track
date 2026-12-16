@@ -51,7 +51,7 @@ if ($dominio !== '') {
     $st->execute([$dominio]);
     $paginas = $st->fetchAll(PDO::FETCH_COLUMN);
 }
-// Endereco antigo com a barra no fim ("/drivedeprojetos/") cai na mesma pagina
+// Endereco antigo com a barra no fim ("/oferta/") cai na mesma pagina
 $pedida = $escolhido('pagina');
 $pagina = $pedida !== '' && in_array(pagina_normal($pedida), $paginas, true) ? pagina_normal($pedida) : '';
 // Produtos: varios de uma vez. O formulario sempre manda produto[] (mesmo vazio, para dar
@@ -65,7 +65,7 @@ $_SESSION['track_filtro'] = $filtro;
 [$de, $ate] = periodo_utc($periodo);
 
 // Colunas de WhatsApp so para site/pagina que ja teve clique no WhatsApp (em qualquer
-// periodo). Quem vende so pelo checkout (ex.: EngDesk) nao ve coluna sempre zerada.
+// periodo). Quem vende so pelo checkout (ex.: loja com checkout próprio) nao ve coluna sempre zerada.
 $parW = [];
 $sqlW = "SELECT 1 FROM eventos WHERE nome = 'WhatsApp'";
 if ($dominio !== '') {
@@ -472,7 +472,7 @@ if ($aba === 'resumo') {
     $sentido = [
         'Bate' => 'Origem confirmada: a campanha que o painel viu no clique do botão de compra é a mesma que a Kiwify gravou na venda (e que a UTMify usa).',
         'Diferente' => 'O painel viu uma campanha no clique e a Kiwify gravou outra. Abra a venda para ver as duas: a UTMify pode estar atribuindo errado.',
-        'Sem visitante' => 'A venda não passou pela página com o painel: veio de outra página (ex.: drivedeprojetos.com/allan), de link direto da Kiwify, de outro aparelho, ou é de antes da instalação.',
+        'Sem visitante' => 'A venda não passou pela página com o painel: veio de outra página (ex.: outrosite.com.br/oferta), de link direto da Kiwify, de outro aparelho, ou é de antes da instalação.',
         'Sem clique registrado' => 'O painel reconheceu a pessoa, mas o clique no botão de compra não chegou (ex.: a internet caiu no clique).',
     ];
     foreach ($contagem as $rotulo => $n) {

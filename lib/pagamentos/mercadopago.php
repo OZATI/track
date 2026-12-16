@@ -64,7 +64,7 @@ function pag_mp_payload(array $order, array $buyer, array $payment, int $maxInst
 }
 
 // Medição de qualidade do Mercado Pago (05/11/2026): nome do comprador, itens e nome na fatura.
-// Mesma regra da Edge Function do EngDesk (_shared/mp.ts). Só campos do exemplo da referência com
+// Mesma regra de uma Edge Function já em uso (_shared/mp.ts). Só campos do exemplo da referência com
 // valor seguro: um campo inválido devolve 400, que vira "recusada" para quem compra.
 function pag_mp_descritor(): string
 {

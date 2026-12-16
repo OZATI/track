@@ -1,8 +1,8 @@
 # Padrão do admin (para replicar em qualquer projeto)
 
 Pedido do Kenio, 10/11/2026: "entende o padrão bem feito para replicar em todo e qualquer projeto, esse
-que temos é bom para fazer isso". O modelo é o admin do EngDesk (`admin.engdesk.pro`), feito com este
-repositório como núcleo. Já usam o padrão: EngDesk, COP (`admin.centroodontologicopaulista.com.br`) e
+que temos é bom para fazer isso". O modelo é um admin em produção (`admin.exemplo.com.br`), feito com este
+repositório como núcleo. Já usam o padrão: COP (`admin.centroodontologicopaulista.com.br`) e
 Fitness Flag (`admin.fitnessflag.com`).
 
 ## 1. Estrutura de pastas
@@ -12,18 +12,18 @@ do projeto:
 
 ```
 admin/
-  index.php              entrada do primeiro módulo do projeto (no EngDesk, o CMS)
+  index.php              entrada do primeiro módulo do projeto (numa loja, o CMS)
   utm/                   CÓPIA deste repositório (scripts/copiar-para.sh). Nunca editar lá.
   conta/index.php        define TRACK_BASE '../utm/' e inclui utm/conta.php
   usuarios/index.php     define TRACK_BASE '../utm/' e inclui utm/usuarios.php
   lib/<projeto>.php      require utm/lib/util.php e utm/lib/layout.php; regras do projeto
-  lib/<projeto>_tela.php a moldura do módulo: secoes, menu, cabecalho, casca (modelo: engdesk/admin/lib/cms_tela.php)
+  lib/<projeto>_tela.php a moldura do módulo: secoes, menu, cabecalho, casca (modelo: admin/lib/cms_tela.php)
   css/, js/              o que é só do projeto
 ```
 
 - Toda página do admin fora de `utm/` define `TRACK_BASE` (`'utm/'` na raiz, `'../utm/'` numa subpasta)
   antes do `require`: sem ele, a barra lateral aponta UTM, DRE, BIO e Integrações para endereços errados
-  e o `tabela.js`/`painel.js` dão 404 (bug achado no EngDesk em 10/11/2026).
+  e o `tabela.js`/`painel.js` dão 404 (bug achado em produção em 10/11/2026).
 - Dados e chaves ficam em `TRACK_DADOS` / `track-dados`, fora do `public_html`. Nada de chave no JS.
 - Login é o do admin (usuário e senha, só da equipe), sem cadastro na tela de entrada.
 
@@ -44,7 +44,7 @@ admin/
   - **Título da janela:** "<tela> · <painel> · <app>" (ex.: "Resumo · UTM · Admin").
 - **Menu do módulo no alto, ACIMA dos filtros**, com ícones (a partir de 1280 px), em grupos, o mesmo em
   todas as telas do módulo e no mesmo lugar (fica preso no alto ao rolar). Uma função só desenha o menu
-  (no EngDesk, `cms_nav`); tela nova entra na lista de seções, nunca com menu próprio.
+  (no CMS, `cms_nav`); tela nova entra na lista de seções, nunca com menu próprio.
 - **Cabeçalho da página** igual em todas as telas: "PROJETO / grupo" pequeno, o título, a descrição e as
   ações à direita (`cms_cabecalho`).
 - Abas que são a mesma página (só muda o `#`) entram no histórico: o Voltar do navegador volta para a
@@ -67,14 +67,14 @@ admin/
   - com o visual do painel: `pagina_inicio()` + a casca do módulo + `pagina_fim()` (os (i), o período e
     as tabelas inteligentes do `painel.js`);
   - com os componentes do Tabler (card, form-control, form-switch, table card-table): a página inteira
-    do módulo (no EngDesk, `cms_pagina_inicio`/`cms_pagina_fim`, Checkout e E-mails).
+    do módulo (no CMS, `cms_pagina_inicio`/`cms_pagina_fim`, Checkout e E-mails).
 
 ## 4. Montar o admin num projeto novo
 
 1. `bash ../track/scripts/copiar-para.sh admin/utm` (pede o track commitado; grava o `VERSAO`).
-2. Criar `admin/conta/` e `admin/usuarios/` (duas linhas cada, como no EngDesk).
-3. Copiar do EngDesk a moldura do módulo (`admin/lib/cms_tela.php`, `admin/js/cms-nav.js`,
-   `admin/css/tabler-engdesk.css`) e trocar a lista de seções e os nomes.
+2. Criar `admin/conta/` e `admin/usuarios/` (duas linhas cada).
+3. Copiar do admin modelo a moldura do módulo (`admin/lib/cms_tela.php`, `admin/js/cms-nav.js`,
+   `admin/css/tabler-<projeto>.css`) e trocar a lista de seções e os nomes.
 4. Abrir `utm/instalar.php` no servidor: cria o primeiro usuário e a pasta de dados.
 5. Publicar pelo deploy que o projeto já tem (FTP ou Git), nunca criando outra integração.
 
@@ -93,6 +93,6 @@ projeto: `bash ../track/scripts/copiar-para.sh admin/utm`, testes do projeto e p
 
 ## Próximo passo do padrão
 
-A moldura do módulo (menu, cabeçalho, casca e a barra do polegar do módulo) ainda mora no EngDesk
+A moldura do módulo (menu, cabeçalho, casca e a barra do polegar do módulo) ainda mora no admin modelo
 (`cms_tela.php`). Quando o segundo projeto usar (OZATI), ela sobe para o núcleo como função genérica
 (lista de seções → menu, cabeçalho e barra), e cada projeto só declara as seções.

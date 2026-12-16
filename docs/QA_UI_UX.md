@@ -72,7 +72,7 @@ Os dois são conteúdo de `<details>` fechado.
 | UX-19 | Tráfego, Conferência, Vendas, Visitantes e Eventos | O filtro "Página" fica desabilitado sem dizer por quê (só no (i)). | Texto "Escolha um site" no próprio campo. |
 | UX-20 | Gestor (Ranking) | Com todas as campanhas no prejuízo, "1º" fica para a que perdeu menos. "Mov." e "Variação" repetem "novo". | Destacar quando todas estão no prejuízo. Com UX-03, o "novo" sai. |
 | UX-21 | Todas | Aviso no console: `apple-mobile-web-app-capable` está obsoleto. | Acrescentar `<meta name="mobile-web-app-capable" content="yes">`. |
-| UX-22 | Painel avulso (sem admin) | `/favicon.ico` dá 404; as telas não têm `<link rel="icon">`. No admin da EngDesk não acontece (o admin tem favicon). | `<link rel="icon">` apontando para o `app-192.png` do painel. |
+| UX-22 | Painel avulso (sem admin) | `/favicon.ico` dá 404; as telas não têm `<link rel="icon">`. Num admin completo não acontece (o admin tem favicon). | `<link rel="icon">` apontando para o `app-192.png` do painel. |
 | UX-23 | Financeiro e Bio | O período usa pílulas, que no celular quebram linha ("Tudo" sozinho embaixo), e o UTM usa o seletor do topo: são dois padrões de período. | Usar o mesmo seletor de período do UTM. |
 
 ## Ordem sugerida

@@ -1,7 +1,7 @@
 <?php
 // Minha conta (nucleo do admin): a foto do perfil (o lapis na borda da bolinha), a senha, a
 // aparencia e o Sair. E de todo usuario, de qualquer painel. Num admin com a pasta conta/ na raiz
-// (ex.: admin.engdesk.pro/conta/), mora la: conta/index.php define TRACK_BASE e inclui este
+// (ex.: admin.exemplo.com.br/conta/), mora la: conta/index.php define TRACK_BASE e inclui este
 // arquivo. Sem ela, fica aqui no painel. Os formularios postam no proprio endereco.
 
 require __DIR__ . '/lib/util.php';

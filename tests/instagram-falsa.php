@@ -39,7 +39,7 @@ if ($rota === '/ig/refresh_access_token') {
     exit;
 }
 if ($rota === '/ig/v23.0/me') {
-    echo json_encode(['user_id' => '17841400000000000', 'username' => 'engdesk', 'name' => 'EngDesk', 'account_type' => 'BUSINESS',
+    echo json_encode(['user_id' => '17841400000000000', 'username' => 'lojaexemplo', 'name' => 'Exemplo', 'account_type' => 'BUSINESS',
         'followers_count' => 1234, 'follows_count' => 50, 'media_count' => 2]);
     exit;
 }
@@ -111,7 +111,7 @@ if ($rota === '/ig/v23.0/me/insights') {
 if ($rota === '/ig/v23.0/me/media') {
     $cdn = 'http://' . (getenv('TRACK_IG_MIDIA_HOST') ?: $_SERVER['HTTP_HOST']) . '/midia/';
     echo json_encode(['data' => [
-        ['id' => '17900000000000001', 'caption' => 'Reel do Drive de Projetos', 'media_type' => 'VIDEO', 'media_product_type' => 'REELS',
+        ['id' => '17900000000000001', 'caption' => 'Reel do Produto Exemplo', 'media_type' => 'VIDEO', 'media_product_type' => 'REELS',
             'permalink' => 'https://www.instagram.com/reel/abc/', 'timestamp' => gmdate('Y-m-d\TH:i:s+0000', time() - 3600), 'like_count' => 50, 'comments_count' => 5,
             'media_url' => $cdn . 'video.mp4', 'thumbnail_url' => $cdn . '17900000000000001.jpg'],
         ['id' => '17900000000000002', 'caption' => 'Post da planta', 'media_type' => 'IMAGE', 'media_product_type' => 'FEED',

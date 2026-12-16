@@ -66,7 +66,7 @@ if [ ! -f "$DADOS/config.php" ]; then
   CHAVE=$(printf '%s\n' "$r" | grep -o 'chave=[a-f0-9]*' | head -1 | cut -d= -f2)
   venda() { # pedido, valor em centavos, pagamento, campanha, conjunto, anuncio
     curl -s -o /dev/null --data "{\"order_id\":\"$1\",\"order_status\":\"paid\",\"webhook_event_type\":\"order_approved\",\"payment_method\":\"$3\",
-      \"Product\":{\"product_name\":\"Drive de Projetos 2.0\"},\"Commissions\":{\"charge_amount\":$2},
+      \"Product\":{\"product_name\":\"Produto Exemplo\"},\"Commissions\":{\"charge_amount\":$2},
       \"TrackingParameters\":{\"utm_source\":\"MetaAds\",\"utm_campaign\":\"$4\",\"utm_medium\":\"$5\",\"utm_content\":\"$6\",\"utm_term\":\"Instagram_Reels\"}}" "$URL/kiwify.php?chave=$CHAVE"
   }
   # TL 1: R$ 50 de gasto e 2 vendas de R$ 67 (CPA R$ 25, dentro dos 60% do ticket: verde)
@@ -74,7 +74,7 @@ if [ ! -f "$DADOS/config.php" ]; then
   venda dev-2 6700 credit_card "TL 1|120120" "conjunto 5|111111" "cv 05|222222"
   # FREE: R$ 10 de gasto e 1 venda de R$ 15 (CPA R$ 10, acima dos 60% de R$ 15: vermelho)
   venda dev-3 1500 pix "FREE|555555" "conjunto free|444444" "cv free|333333"
-  curl -s -o /dev/null --data '{"order_id":"dev-4","order_status":"paid","payment_method":"pix","Product":{"product_name":"Drive de Projetos 2.0"},"Commissions":{"charge_amount":6700},"TrackingParameters":{"utm_source":"organico","utm_medium":"instagram-bio"}}' "$URL/kiwify.php?chave=$CHAVE"
+  curl -s -o /dev/null --data '{"order_id":"dev-4","order_status":"paid","payment_method":"pix","Product":{"product_name":"Produto Exemplo"},"Commissions":{"charge_amount":6700},"TrackingParameters":{"utm_source":"organico","utm_medium":"instagram-bio"}}' "$URL/kiwify.php?chave=$CHAVE"
   # Entra, liga a Meta simulada (token so de leitura) e busca o gasto
   csrf=$(curl -s -c "$JAR" -b "$JAR" "$URL/entrar.php" | csrf_de)
   curl -s -o /dev/null -c "$JAR" -b "$JAR" --data-urlencode "csrf=$csrf" --data-urlencode "usuario=kenio" --data-urlencode "senha=senha-local-123" "$URL/entrar.php"

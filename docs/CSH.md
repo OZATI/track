@@ -3,7 +3,7 @@
 **Situação:** planejamento, 13/10/2026. Nada construído. Pedido do Kenio: um painel **CSH** (caixa), fora do DRE, para o checkout transparente próprio, com o Mercado Pago e a Wiven, e pronto para escala (clientes ligando as próprias contas pelo login de cada plataforma).
 
 **Base deste documento** (não repete, só liga as peças):
-- [`engdesk/docs/CHECKOUT_TRANSPARENTE.md`](../../engdesk/docs/CHECKOUT_TRANSPARENTE.md): o caminho da compra, a camada de provedores (`lib/pagamentos/`), o Mercado Pago pela API Orders, a Wiven de reserva, a CAPI, a LGPD e os testes. **Continua valendo inteiro.**
+- `docs/CHECKOUT_TRANSPARENTE.md` (no repositório do site): o caminho da compra, a camada de provedores (`lib/pagamentos/`), o Mercado Pago pela API Orders, a Wiven de reserva, a CAPI, a LGPD e os testes. **Continua valendo inteiro.**
 - [`CRM.md`](CRM.md): clientes, pedidos e reembolsos. As tabelas `pedidos` e `pagamentos` são as mesmas do CSH.
 - [`PLATAFORMAS.md`](PLATAFORMAS.md): o conector (etapas I2 e I3) para Meta e Google. O Mercado Pago entra nele (seção 3).
 
@@ -48,7 +48,7 @@ A regra é a do `PLATAFORMAS.md`: entra-se no painel com usuário e senha; o log
 
 ### Mercado Pago pelo conector
 
-- **O app:** criado em "Suas integrações" do Mercado Pago, pela conta da EngDesk na etapa I2 e pela da OZATI na I3, com **PKCE ligado**. O *client secret* fica só no conector, nunca no código distribuído.
+- **O app:** criado em "Suas integrações" do Mercado Pago, pela conta do primeiro site na etapa I2 e pela da OZATI na I3, com **PKCE ligado**. O *client secret* fica só no conector, nunca no código distribuído.
 - **O caminho:**
   1. Integrações → **Conectar com o Mercado Pago** → conector `/mercadopago/inicio`;
   2. `auth.mercadopago.com/authorization` com `client_id`, `response_type=code`, `platform_id=mp`, `state`, `redirect_uri` e `code_challenge`;
@@ -65,13 +65,13 @@ Em 13/10/2026, a Wiven continua sem documentação pública de API (nada indexad
 - não há OAuth: a conexão é a chave colada, no padrão de chave das integrações (colada uma vez, fora do site, nunca no navegador);
 - a regra "nunca ficar com um provedor só" (`CHECKOUT_TRANSPARENTE.md`, seção 5) não se cumpre em produção.
 
-**Proposta:** pedir a documentação, as credenciais de teste e como os avisos são assinados. Se não vier até o fim da fase 1, a reserva passa a ser o **Asaas**, que já tem o contrato documentado neste ecossistema (`engdesk/docs/QA_AUDIT_ASAAS.md`) e API pública. A camada de provedores não muda: é um arquivo com as mesmas cinco funções.
+**Proposta:** pedir a documentação, as credenciais de teste e como os avisos são assinados. Se não vier até o fim da fase 1, a reserva passa a ser o **Asaas**, que já tem o contrato documentado neste ecossistema (auditoria no repositório do site) e API pública. A camada de provedores não muda: é um arquivo com as mesmas cinco funções.
 
 ## 5. Escala: análise do produto
 
 ### Como está hoje
 
-- PHP 8.1+ e SQLite, sem build. **Uma instalação por site**, copiada para dentro do repositório dele (`engdesk/admin/utm`) e publicada na hospedagem compartilhada.
+- PHP 8.1+ e SQLite, sem build. **Uma instalação por site**, copiada para dentro do repositório dele (`meu-site/admin/utm`) e publicada na hospedagem compartilhada.
 - Login por instalação, com usuário e senha.
 - Contas de fora por **token colado** (Meta, Kiwify, Instagram). O conector ainda não existe.
 - Bem feito para um site: chaves fora da pasta pública, CSP rígida, CSRF, LGPD por desenho, 736 testes contra serviços falsos.
@@ -119,17 +119,17 @@ Em 13/10/2026, a Wiven continua sem documentação pública de API (nada indexad
 
 | Fase | Entrega | Pronto quando |
 |---|---|---|
-| 0 | App do Mercado Pago da EngDesk com credenciais e usuários de teste; resposta da Wiven; decisões da seção 8 | as chaves de teste respondem |
+| 0 | App do Mercado Pago do primeiro site com credenciais e usuários de teste; resposta da Wiven; decisões da seção 8 | as chaves de teste respondem |
 | 1 | Camada `lib/pagamentos/` com o Mercado Pago (Orders, Pix e cartão) e um provedor falso; migração com `vendas.provedor`, `pedidos` e `pagamentos` (combinada com o CRM); aviso em `pagamento.php` | compra de teste ponta a ponta em `127.0.0.1:3001` contra o falso e, depois, no ambiente de teste do Mercado Pago |
 | 2 | Tela **CSH** (acesso `csh`, barra lateral, as três abas); cartão do Mercado Pago em Integrações com a chave colada (modo avançado) | o CSH mostra a compra de teste, com taxa, líquido e "libera em" |
 | 3 | **Conectar com o Mercado Pago** pelo conector (etapa I2, dentro do painel), com a renovação no `cron.php` | conectar, desconectar e renovar, com o token nunca na tela |
 | 4 | Reserva (Wiven ou Asaas), troca automática e manual, avisos de falha | com o principal "derrubado" no teste, a reserva cobra e o CSH avisa |
-| 5 | Purchase pela CAPI; a página da EngDesk vira para o checkout novo (fases 3 e 4 do `CHECKOUT_TRANSPARENTE.md`) | uma semana sem venda perdida |
+| 5 | Purchase pela CAPI; a página de venda vira para o checkout novo (fases 3 e 4 do `CHECKOUT_TRANSPARENTE.md`) | uma semana sem venda perdida |
 | 6 | Escala: VPS, conector central, provisionamento (seção 5) | um segundo cliente instalado por script, sem mexer no código |
 
 ## 8. Decisões em aberto
 
-1. **Conta do Mercado Pago:** qual conta recebe (Allan ou EngDesk), e quem cria o app em "Suas integrações" com o login dela.
+1. **Conta do Mercado Pago:** qual conta recebe (a da pessoa dona ou a da empresa), e quem cria o app em "Suas integrações" com o login dela.
 2. **Wiven:** prazo para a documentação; sem ela, o Asaas vira a reserva?
 3. **Ordem:** CSH antes do CRM? Proposta: sim, porque sem pagamento próprio não há pedido para o CRM atender.
 4. **Comissão da OZATI por venda** (`marketplace_fee`), para a etapa de clientes.

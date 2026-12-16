@@ -192,7 +192,7 @@ main{ animation:entrar .32s cubic-bezier(.2,.7,.2,1) backwards; } /* backwards: 
 .conta form{ margin:0; }
 .conta-nome{ color:var(--texto); font-weight:500; }
 
-/* Abas: o desenho do navbar do Tabler e do menu do CMS (engdesk, admin/lib/cms_tela.php), para o admin
+/* Abas: o desenho do navbar do Tabler e do menu do CMS (admin/lib/cms_tela.php do site), para o admin
    ter uma navegacao so (10/11/2026): 48 px, texto, traco embaixo da aberta, o titulo separado por uma
    linha. O icone so aparece quando cabe, e apagado (a aberta, na cor da marca). */
 .abas{ display:flex; align-items:stretch; gap:2px; min-height:48px; padding:0 24px; background:var(--cartao); border-bottom:1px solid var(--linha); overflow-x:auto; scrollbar-width:none; }
@@ -1441,7 +1441,7 @@ function graficos_defs(): string
 function pagina_fim(): void
 {
     // ?v= pela data do arquivo: dentro de um site cujo .htaccess manda cachear .js por
-    // 1 ano (ex.: engdesk.pro), sem isso a mudanca no painel.js nao chegaria.
+    // 1 ano (ex.: exemplo.com.br), sem isso a mudanca no painel.js nao chegaria.
     echo (!empty($GLOBALS['casca_nova']) || !empty($GLOBALS['casca_filtro_usado']) ? '<script src="' . e(admin_base()) . 'casca.js?v=' . (int)@filemtime(__DIR__ . '/../casca.js') . '"></script>' : '')
         . '<script src="' . e(admin_base()) . 'tabela.js?v=' . (int)@filemtime(__DIR__ . '/../tabela.js') . '"></script>'
         . '<script src="' . e(admin_base()) . 'painel.js?v=' . (int)@filemtime(__DIR__ . '/../painel.js') . '"></script></body></html>';
@@ -1794,7 +1794,7 @@ function barra_topo(array $filtro, array $dominios, array $paginas, string $aba,
       <?php endforeach; ?>
     </select>
   </label>
-  <label><span><?= com_info('Página', 'Uma página do site escolhido (/drivedeprojetos e /drivedeprojetos/ são a mesma). Escolha um site para ver as páginas dele.') ?></span>
+  <label><span><?= com_info('Página', 'Uma página do site escolhido (/oferta e /oferta/ são a mesma). Escolha um site para ver as páginas dele.') ?></span>
     <select name="pagina"<?= $filtro['dominio'] === '' ? ' disabled' : '' ?>>
       <option value=""><?= $filtro['dominio'] === '' ? 'Escolha um site antes' : 'Todas as páginas' ?></option>
       <?php foreach ($paginas as $p): ?>

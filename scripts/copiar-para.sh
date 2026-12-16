@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Copia o painel para dentro do repositorio de um site (ex.: engdesk/admin/utm).
+# Copia o painel para dentro do repositorio de um site (ex.: meu-site/admin/utm).
 # Este repositorio e a base; cada site publica a copia pelo proprio deploy, sem
 # integracao nova na hospedagem. Mudanca no painel: faz aqui, commita e copia de novo.
 #
-# Uso: bash scripts/copiar-para.sh ../engdesk/admin/utm
+# Uso: bash scripts/copiar-para.sh ../meu-site/admin/utm
 set -euo pipefail
 
 ORIGEM="$(cd "$(dirname "$0")/.." && pwd)"

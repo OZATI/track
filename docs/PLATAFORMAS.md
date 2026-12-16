@@ -22,7 +22,7 @@ painel do cliente (admin.site.com/utm)                conector (conectar.ozati.c
   guarda o token em track-dados/ e chama a Meta e o Google direto
 ```
 
-- **Etapa I2 (só a EngDesk):** o conector roda dentro do próprio painel, com o app da EngDesk. O segredo fica em `track-dados/`, fora da pasta pública.
+- **Etapa I2 (só o primeiro site):** o conector roda dentro do próprio painel, com o app desse site. O segredo fica em `track-dados/`, fora da pasta pública.
 - **Etapa I3 (clientes):** o mesmo código publicado em `conectar.ozati.co`, com os apps da OZATI. Cada instalação escolhe "conector OZATI" na configuração.
 - **Meta:** o token de sistema do Login for Business (*business integration system user*) não vence. A instalação guarda e usa direto.
 - **Google:** o token de acesso dura 1 hora. A instalação guarda o *refresh token* e pede ao conector um token novo quando precisa. O conector junta o *client secret*, pede ao Google, devolve e não guarda nada.
@@ -32,7 +32,7 @@ painel do cliente (admin.site.com/utm)                conector (conectar.ozati.c
 
 ### 3.1 O app
 
-- Tipo **Business**, no Business Manager de quem distribui (EngDesk na etapa I2; **OZATI** na I3).
+- Tipo **Business**, no Business Manager de quem distribui (o primeiro site na etapa I2; **OZATI** na I3).
 - Produto **Facebook Login for Business**, com uma **configuração**:
   - tipo de token **System-user access token** (não vence);
   - ativos: contas de anúncio, páginas e contas do Instagram;
@@ -59,7 +59,7 @@ A **API de Conversões** (CAPI, compra enviada pelo servidor) usa o token do pix
 
 ### 3.3 Acesso e revisão
 
-- **Acesso Standard:** funciona só para quem tem papel no app (administrador, desenvolvedor, testador) e para os ativos do próprio negócio. Isso basta para a EngDesk: o Allan entra como testador.
+- **Acesso Standard:** funciona só para quem tem papel no app (administrador, desenvolvedor, testador) e para os ativos do próprio negócio. Isso basta para o primeiro site: a pessoa dona entra como testadora.
 - **Acesso Advanced** (outras empresas): **App Review** de cada permissão. A Meta pede:
   - um vídeo do login completo;
   - a escolha da conta;
@@ -103,7 +103,7 @@ Como o conector não guarda dados, a página de acompanhamento explica que os da
   - aparece a tela "o Google não verificou este app";
   - o limite é de **100 usuários**.
 
-  Para a EngDesk na etapa I2 isso serve: entra pelo "Avançado".
+  Para o primeiro site na etapa I2 isso serve: entra pelo "Avançado".
 - **Verificação OAuth** (gratuita, de 3 a 5 dias úteis para escopo sensível). O Google pede:
   - a justificativa de cada escopo;
   - um **vídeo no YouTube** com o login, a tela de consentimento em inglês e o uso de cada escopo no painel;
@@ -132,7 +132,7 @@ O painel usa os dados do Google Ads só para os relatórios e o gestor da própr
 
 ### 4.5 Google Analytics 4 (conferência, conta de serviço)
 
-Ligado em 04/11/2026 para a EngDesk. Não passa pelo conector nem pela tela de consentimento:
+Ligado em 04/11/2026 no primeiro site. Não passa pelo conector nem pela tela de consentimento:
 
 - **Conta de serviço** do Google Cloud com uma chave JSON. No GA4 ela entra como usuário com papel **Leitor** em cada propriedade (Administrador → Gerenciamento de acesso da propriedade). Sem verificação do app, sem limite de 100 usuários: a conta só lê o que alguém deu a ela.
 - **API:** Google Analytics Data API (`analyticsdata.googleapis.com`, v1beta), ativada no projeto da conta de serviço. Escopo `https://www.googleapis.com/auth/analytics.readonly`. Pode ser o projeto do Login com Google do site: a conta de serviço não mexe na tela de consentimento.
@@ -150,7 +150,7 @@ Ligado em 04/11/2026 para a EngDesk. Não passa pelo conector nem pela tela de c
 >
 > PT: *"A utilização e a transferência de informações recebidas das APIs do Google para qualquer outra aplicação obedecerão à Política de dados do utilizador dos serviços de API do Google, incluindo os requisitos de utilização limitada."*
 
-**Política de Privacidade:** use o modelo em [`modelos/privacidade.html`](../modelos/privacidade.html). Troque os campos entre chaves e tire as seções do que o site não usa. Exemplo publicado: `engdesk.pro/privacidade/`.
+**Política de Privacidade:** use o modelo em [`modelos/privacidade.html`](../modelos/privacidade.html). Troque os campos entre chaves e tire as seções do que o site não usa.
 
 ## 6. O que o código já cumpre
 

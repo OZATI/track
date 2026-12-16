@@ -26,17 +26,17 @@ Um painel atende vários sites: no topo, escolha o **site** e depois a **página
 ## Como funciona
 
 ```
-Página de venda (engdesk.pro/drivedeprojetos/)
-  └─ t.js ──► track.engdesk.pro/coletar.php    PageView, CliqueCheckout, WhatsApp, Botao, Secao
+Página de venda (exemplo.com.br/oferta/)
+  └─ t.js ──► track.exemplo.com.br/coletar.php    PageView, CliqueCheckout, WhatsApp, Botao, Secao
        │        (cookie trk_vid = o visitante)
        └─ põe sck=trk_<visitante> no link da Kiwify
                          │
-Kiwify (pay.kiwify.com.br) ── webhook ──► track.engdesk.pro/kiwify.php?chave=...
+Kiwify (pay.kiwify.com.br) ── webhook ──► track.exemplo.com.br/kiwify.php?chave=...
                                             venda + etiquetas + sck (volta o visitante)
 Kiwify API (public-api.kiwify.com) ◄── painel busca a cada 10 min (com a chave da aba API Kiwify)
                                             o que o webhook não entregou, Pix pago, reembolso
 
-track.engdesk.pro  (login)  →  Conferência · Vendas · Visitantes · Eventos
+track.exemplo.com.br  (login)  →  Conferência · Vendas · Visitantes · Eventos
 ```
 
 **Resumo** (primeira tela): faturamento líquido, gasto, lucro, ROI, margem, CPA, imposto da Meta, ticket médio, pendentes e reembolsos; funil da Meta (cliques → visualizações → inícios de checkout → vendas) e funil do site (visitantes → cliques no checkout → vendas); funil de rolagem (até onde os visitantes rolam cada página pelo evento `Secao`); antes × depois (comparação antes e depois de uma mudança de oferta/site); faturamento, investimento e lucro por hora (acumulado); vendas por horário, pagamento (com taxa de aprovação), produto e fonte. Todo número tem o (i) com a conta.
@@ -97,7 +97,7 @@ track.engdesk.pro  (login)  →  Conferência · Vendas · Visitantes · Eventos
 
 **Financeiro** (módulo próprio, `financeiro.php`, na barra lateral, acesso **Financeiro**; o endereço antigo `?aba=financeiro` leva para lá): o caixa da empresa no período, como as abas FLUXO e LUCRO da planilha. Entradas (vendas aprovadas, líquido da Kiwify), anúncios (gasto + imposto), outras despesas cadastradas ali (únicas, todo mês ou todo ano), saldo, ROI geral (entradas ÷ saídas) e o fluxo de caixa dia a dia.
 
-**Núcleo do admin** (`lib/admin.php`, a lógica; `lib/admin_tela.php`, o visual): o que vale para o admin inteiro, não só para o UTM — login, **Usuários** (quem entra e o que cada um abre), **Minha conta** (`conta.php`: foto com o lápis na borda, trocar a senha, aparência e Sair), a barra lateral e o CSS comum, que o CMS do site também usa. As telas do núcleo têm o cabeçalho **Admin**, sem as abas do UTM. Num admin com as pastas `conta/` e `usuarios/` ao lado da pasta do painel, elas moram na raiz (ex.: `admin.engdesk.pro/conta/`): o `index.php` de cada pasta só define `TRACK_BASE` (o caminho até a pasta do painel, ex.: `'../utm/'`) e inclui a tela daqui (`require __DIR__ . '/../utm/conta.php';`). Sem essas pastas, ficam no próprio painel.
+**Núcleo do admin** (`lib/admin.php`, a lógica; `lib/admin_tela.php`, o visual): o que vale para o admin inteiro, não só para o UTM — login, **Usuários** (quem entra e o que cada um abre), **Minha conta** (`conta.php`: foto com o lápis na borda, trocar a senha, aparência e Sair), a barra lateral e o CSS comum, que o CMS do site também usa. As telas do núcleo têm o cabeçalho **Admin**, sem as abas do UTM. Num admin com as pastas `conta/` e `usuarios/` ao lado da pasta do painel, elas moram na raiz (ex.: `admin.exemplo.com.br/conta/`): o `index.php` de cada pasta só define `TRACK_BASE` (o caminho até a pasta do painel, ex.: `'../utm/'`) e inclui a tela daqui (`require __DIR__ . '/../utm/conta.php';`). Sem essas pastas, ficam no próprio painel.
 
 **Componentes de tela** (`lib/componentes.php` e `tabela.js`, do núcleo, usados pelo UTM e pelo CMS): cartões de número com o ícone no canto (`cartao_kpi`) e a **tabela inteligente** — cabeçalho com ícone, título, contagem, busca, **Filtros** (das colunas com `data-filtro`), **Ocultos** (colunas escondidas) e restaurar; a tabela rola por dentro com o título fixo; embaixo, "Mostrando 1–10 de N" e **Por página** (10, 25, 50, 100 ou todas). Células prontas: etiqueta com ponto de cor, ponto de situação, anel de %, mini gráfico, data, prazo ("Sem prazo") e o menu "…" da linha. Telas no formato:
 - **Financeiro → Despesas:** cartões do mês, participação, histórico de 6 meses e a chave para pausar a despesa sem apagar.
@@ -126,7 +126,7 @@ php /caminho/do/painel/cron.php
 
 No hPanel: Avançado → Cron Jobs → Personalizado, `*/5 * * * *`. O `cron.php` só roda pela linha de comando (pelo navegador responde 404).
 
-**Visitante** é um navegador num aparelho, identificado pelo cookie `trk_vid`, que **o servidor** grava. Quando o painel é do mesmo site das páginas (`track.engdesk.pro` para `engdesk.pro`), o cookie vale para o domínio inteiro e o Safari não o apaga. Para um site diferente (ex.: `ortopaz.com.br` mandando para `track.engdesk.pro`), o `t.js` guarda o identificador no navegador, e o Safari pode apagar em 7 dias. Por isso o ideal é um painel por domínio: `track.<domínio>`.
+**Visitante** é um navegador num aparelho, identificado pelo cookie `trk_vid`, que **o servidor** grava. Quando o painel é do mesmo site das páginas (`track.exemplo.com.br` para `exemplo.com.br`), o cookie vale para o domínio inteiro e o Safari não o apaga. Para um site diferente (ex.: `outrosite.com.br` mandando para `track.exemplo.com.br`), o `t.js` guarda o identificador no navegador, e o Safari pode apagar em 7 dias. Por isso o ideal é um painel por domínio: `track.<domínio>`.
 
 **Conferência:** para cada venda aprovada, o painel pega o último `CliqueCheckout` daquele visitante (com as etiquetas do **link** que foi para a Kiwify) e compara com as etiquetas que a Kiwify gravou no pedido:
 
@@ -145,15 +145,15 @@ Este repositório é a **base** do painel. O jeito recomendado é copiar o paine
 
 ### Dentro de um site que já existe (recomendado)
 
-Exemplo real: `admin.engdesk.pro/utm/`, dentro do admin do site, com a barra lateral **CMS | UTM**.
+Exemplo: `admin.exemplo.com.br/utm/`, dentro do admin do site, com a barra lateral **CMS | UTM**.
 
 1. **Copiar**, com os dois repositórios lado a lado:
    ```bash
-   bash scripts/copiar-para.sh ../engdesk/admin/utm
+   bash scripts/copiar-para.sh ../meu-site/admin/utm
    ```
    Vão só os arquivos de execução, mais um `VERSAO` com o commit daqui. Configuração e dados nunca vão junto.
 2. **Publicar:** commit no repositório do site e o deploy de sempre dele (na Hostinger, o mesmo Git que já publica o site).
-3. **Instalar, em até 1 hora depois do deploy:** abrir `https://<site>/<pasta>/instalar.php` e definir o seu usuário e a senha, os sites que vão mandar eventos (ex.: `https://engdesk.pro`), a retenção em dias das visitas e dos eventos (as vendas ficam) e, se o painel estiver dentro de um admin, o **Link do CMS** (ex.: `../`), que liga a barra lateral. A tela mostra **uma vez** a URL do webhook.
+3. **Instalar, em até 1 hora depois do deploy:** abrir `https://<site>/<pasta>/instalar.php` e definir o seu usuário e a senha, os sites que vão mandar eventos (ex.: `https://exemplo.com.br`), a retenção em dias das visitas e dos eventos (as vendas ficam) e, se o painel estiver dentro de um admin, o **Link do CMS** (ex.: `../`), que liga a barra lateral. A tela mostra **uma vez** a URL do webhook.
 4. **Kiwify:** Apps → Webhooks → criar com a URL do passo 3 e os eventos *compra aprovada, compra reembolsada, chargeback, Pix gerado, compra recusada*, para os produtos das páginas.
 5. **Páginas de venda:** no fim do `<body>`, **depois** do script de atribuição da página:
    ```html
@@ -185,7 +185,7 @@ if (!logado()) {
 // usuario_atual() diz quem entrou; token_csrf() vai no cabeçalho X-CSRF das chamadas fetch
 ```
 
-O `?volta=` só aceita caminho do próprio site. Quem entra e sai do admin se controla em **Usuários** (a engrenagem da barra lateral, aba Usuários): dar acesso, marcar o que cada um abre (CMS, UTM, Usuários; marcar já salva) e tirar acesso (o de outra pessoa). A própria senha se troca em **Minha conta**, com limite de 5 tentativas em 15 minutos. Toda senha (instalar, criar acesso, trocar) tem pelo menos 10 caracteres e não pode ser igual ao usuário. Ninguém tira o próprio acesso nem o próprio Usuários. Quem não tinha a lista (os de antes) abre tudo. O CMS do admin confere o mesmo acesso (`cms_exigir_acesso` no engdesk).
+O `?volta=` só aceita caminho do próprio site. Quem entra e sai do admin se controla em **Usuários** (a engrenagem da barra lateral, aba Usuários): dar acesso, marcar o que cada um abre (CMS, UTM, Usuários; marcar já salva) e tirar acesso (o de outra pessoa). A própria senha se troca em **Minha conta**, com limite de 5 tentativas em 15 minutos. Toda senha (instalar, criar acesso, trocar) tem pelo menos 10 caracteres e não pode ser igual ao usuário. Ninguém tira o próprio acesso nem o próprio Usuários. Quem não tinha a lista (os de antes) abre tudo. O CMS do admin confere o mesmo acesso (`cms_exigir_acesso` no CMS do site).
 
 **Onde ficam os dados:** `.../track-dados/` (config.php e track.sqlite), ao lado do `public_html`, fora de qualquer site e do deploy. Em outro servidor, defina a variável `TRACK_DADOS`.
 
@@ -195,7 +195,7 @@ O `?volta=` só aceita caminho do próprio site. Quem entra e sai do admin se co
 <?php return [
   'usuarios'      => ['kenio' => '...'],  // php -r "echo password_hash('SENHA', PASSWORD_DEFAULT);"
   'chave_webhook' => '...',               // php -r "echo bin2hex(random_bytes(24));"
-  'origens'       => ['https://engdesk.pro'],
+  'origens'       => ['https://exemplo.com.br'],
   'dias_retencao' => 90,
   'menu_cms'      => '',                  // ex.: '../' dentro de um admin (barra lateral CMS | UTM)
   'fuso'          => 'America/Sao_Paulo',
@@ -208,6 +208,33 @@ O `?volta=` só aceita caminho do próprio site. Quem entra e sai do admin se co
 
 ## Privacidade (LGPD)
 
+**Cada site tem um modo**, escolhido em Configurações → Cookies e aceite (quem tem o acesso Integrações):
+
+- **Espera o Aceitar**: é o modo de todo site novo. Vale o que está descrito abaixo.
+- **Mede sem esperar**: o site mede como antes do aviso de cookies existir, até a página avisar uma recusa (`false`). É o modo com que ficam os sites que já estavam cadastrados quando o painel recebe esta versão (menos `ozati.co` e `nave.ozati.co`), para nenhum parar de medir na atualização.
+
+Enquanto a página não dá sinal, o `t.js` pergunta o modo ao painel, num pedido sem página, sem identificador e sem cookie. Em site que espera o Aceitar, ponha `data-exige-aceite` na tag `<script>` e nem esse pedido sai.
+
+**Nada antes do aceite**, no site que espera o Aceitar. Enquanto a página não avisa que a pessoa aceitou, o `t.js` não grava nem lê identificador no navegador, não manda pedido e não mexe nos links; o `coletar.php` não grava cookie, visitante nem evento de um pedido sem `"consentimento": true`, e não faz contagem anônima. O que aconteceu antes do aceite é descartado.
+
+O aviso de cookies é do site: ele pergunta, guarda a escolha e avisa o `t.js` em **toda** visita:
+
+```html
+<script>
+  // No "Aceitar" e em toda visita de quem já aceitou. Na recusa ou na retirada: false.
+  window.trkConsent = true;
+  document.dispatchEvent(new CustomEvent('trk:consentimento', { detail: true }));
+</script>
+```
+
+Sem resposta, não defina nada. Com `false`, o identificador sai do navegador, o cookie `trk_vid` é apagado e o `sck` sai dos links; o que já foi gravado fica até o fim da retenção. Venda de quem não aceitou chega pelo webhook sem `sck` e aparece como **Sem visitante**.
+
+**Para passar um site antigo a esperar o Aceitar:** ligue primeiro o aviso de cookies das páginas a esse sinal e só depois troque o modo, senão a medição desse site para.
+
+O `coletar.php` só aceita os eventos `PageView`, `CliqueCheckout`, `WhatsApp`, `Botao`, `BioClique`, `Secao`, `VSL_Play`, `VSL_25`, `VSL_50`, `VSL_75`, `VSL_Pitch` e `VSL_100`; nomes próprios entram em `eventos_extras` no `config.php`. O detalhe do evento é cortado em 200 caracteres. Como proteção contra abuso, o IP da conexão de quem manda um pedido fica num contador separado, apagado na limpeza periódica depois de 24h.
+
+Depois do aceite:
+
 | Guarda | Não guarda |
 |---|---|
 | Identificador aleatório do visitante (cookie `trk_vid`, 180 dias) | Nome, e-mail, telefone ou CPF do comprador (o webhook traz, o painel descarta) |
@@ -219,7 +246,7 @@ O `?volta=` só aceita caminho do próprio site. Quem entra e sai do admin se co
 | Com o webhook da Meta ligado: quem comentou, mencionou ou mandou mensagem para a página e o Instagram da marca (id, @, nome, endereço da foto na Meta), o texto do comentário (público) e o anúncio de origem | O texto das mensagens privadas e a foto em si (o painel só repassa da Meta, sem gravar) |
 | Conectar com Facebook: nome e e-mail de quem conectou a conta de anúncios | Senha ou dados do perfil do Facebook além disso |
 
-Visitas, eventos e mensagens são apagados depois de `dias_retencao` (padrão 90). As vendas ficam, como histórico do faturamento: não guardam nome, e-mail, telefone nem CPF do comprador. Cite o painel e o cookie na política de privacidade do site e, com o webhook da Meta, o tratamento de quem comenta ou escreve para a marca.
+Visitas, eventos e mensagens são apagados depois de `dias_retencao` (padrão 90). As vendas ficam, como histórico do faturamento: não guardam nome, e-mail, telefone nem CPF do comprador. Cite o painel e o cookie na política de privacidade do site (modelo em [`modelos/privacidade.html`](modelos/privacidade.html)) e, com o webhook da Meta, o tratamento de quem comenta ou escreve para a marca.
 
 ## Segurança
 
@@ -246,6 +273,7 @@ Sobe o painel com a Meta, a Kiwify e o Instagram simulados dos testes e, na prim
 
 ```bash
 bash tests/fluxo.sh
+node tests/consentimento.js   # t.js: nada antes do aceite (precisa só do Node)
 # PHP fora do PATH (Windows, PHP portátil):
 PHP=/caminho/php.exe PHP_FLAGS="-d extension_dir=ext -d extension=pdo_sqlite -d extension=mbstring -d extension=curl -d extension=openssl" bash tests/fluxo.sh
 ```

@@ -12,7 +12,7 @@ Regras de sempre:
 ## 1. As três camadas
 
 ```
-┌────────────────────────── site (ex.: engdesk) ──────────────────────────┐
+┌────────────────────────── site (ex.: loja) ─────────────────────────────┐
 │  páginas públicas (venda, bio)   CMS do site (admin/)   integração        │
 │        │ t.js, bio_dados()            │ admin_lateral, admin_css_base,    │
 │        ▼                              ▼ tabela.js                         │
@@ -69,7 +69,7 @@ Regras de sempre:
 - **WhatsApp:** o número vem do painel.
 
 ### Pagamentos e CSH (planejado)
-- Desenho em `engdesk/docs/CHECKOUT_TRANSPARENTE.md`; a tela **CSH** (caixa), a conexão do Mercado Pago pelo conector, a análise de escala e as fases em [CSH.md](CSH.md). Quem executa: o agente `caixa`.
+- Desenho em `docs/CHECKOUT_TRANSPARENTE.md` (no repositório do site); a tela **CSH** (caixa), a conexão do Mercado Pago pelo conector, a análise de escala e as fases em [CSH.md](CSH.md). Quem executa: o agente `caixa`.
 - `lib/pagamentos/`, com as mesmas cinco funções por provedor: criar cobrança, consultar, validar o webhook, normalizar a situação e estornar.
 - **Provedores:** Mercado Pago (API Orders) como principal e Wiven sempre configurada como reserva.
 - **Purchase:** pela API de Conversões a partir do servidor.
@@ -109,14 +109,6 @@ Regras de sempre:
   - a mesma camada de "fonte de anúncio" do `meta_sync.php` para Google, TikTok e Taboola;
   - cada uma com o seu gestor e o Resumo somando todas (mesmo estudo).
 
-## 7. O que ainda é da EngDesk dentro do track
+## 7. O que é do site fica no config
 
-Levantamento de 07/10/2026. A meta é que nada disto fique no código genérico.
-
-| Onde | O quê | Para onde |
-|---|---|---|
-| `lib/resumo.php` (funil da VSL) | Nomes das páginas `/drivedeprojetos` ("Principal · R$ 67") e `/vsl` ("VSL Teste · R$ 97") | Uma configuração "nome de cada página" (Configurações do UTM), usada no funil e nas listas de página. Sem nome, mostra o caminho. Pendente de decisão, para o Resumo da EngDesk não perder os nomes de hoje. |
-| `lib/organico.php` (legenda) | Exemplos `engdesk.pro/ig` e `engdesk.pro/story` | Texto genérico (feito em 07/10/2026). |
-| `lib/gestor_analise.php` | "A regra do Allan" no CPI e no CTR | Texto genérico, com a régua de referência (feito em 07/10/2026). Os limites (10% do ticket, CTR de 2%) podem virar configuração. |
-| `meta-api.php`, `instalar.php` | Exemplos "DRIVE DE PROJETOS" e `engdesk.pro` | Exemplos genéricos (feito em 07/10/2026). |
-| `tests/fluxo.sh` | Dados de teste com o Drive de Projetos | Pode ficar: são dados de exemplo dos testes. |
+O track não traz nome, domínio nem preço de cliente. O que muda de um site para outro entra no `config.php`, fora deste repositório: `origens` (quem pode mandar eventos), `nomes_paginas` (caminho => nome mostrado no funil de rolagem, no da VSL e no comparativo), `eventos_extras` (eventos próprios) e, no checkout próprio, `origem` (endereço do site, usado na CAPI).

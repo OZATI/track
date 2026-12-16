@@ -44,7 +44,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $origens[] = strtolower($o);
     }
     $dias = (int)($_POST['dias'] ?? 90);
-    // Painel dentro de um admin (ex.: admin.engdesk.pro/utm/): link do CMS liga a barra lateral CMS | UTM
+    // Painel dentro de um admin (ex.: admin.exemplo.com.br/utm/): link do CMS liga a barra lateral CMS | UTM
     $menuCms = trim((string)($_POST['menu_cms'] ?? ''));
     if ($menuCms !== '' && !preg_match('#^(https://[a-z0-9.-]+(/[^\s"<>]*)?|/[^\s"<>]*|\.\./[^\s"<>]*)$#i', $menuCms)) {
         $erros[] = 'Link do CMS inválido (use https://..., /caminho ou ../).';
@@ -85,6 +85,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $erros[] = 'Não foi possível gravar em ' . track_pasta_dados() . '. Confira as permissões da pasta.';
         } else {
             track_db(); // cria o banco
+            require_once __DIR__ . '/lib/aceite.php';
+            aceite_mapa(true); // painel novo: todo site espera o Aceitar
             $pronto = $config;
         }
     }
@@ -104,6 +106,8 @@ pagina_inicio('Instalação');
   <h2>2. Nas páginas de venda</h2>
   <p>No fim do <code>&lt;body&gt;</code>, depois do script de atribuição:</p>
   <pre><?= e('<script src="' . $esquema . '://' . $host . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/'), '/\\') . '/t.js" defer></script>') ?></pre>
+  <p>O painel só mede depois do aceite de quem visita. O aviso de cookies do site precisa chamar isto no "Aceitar" e em toda visita de quem já aceitou (troque por <code>false</code> na recusa):</p>
+  <pre><?= e("window.trkConsent = true;\ndocument.dispatchEvent(new CustomEvent('trk:consentimento', { detail: true }));") ?></pre>
   <p>Sites autorizados a mandar eventos: <?= e(implode(', ', $pronto['origens'])) ?></p>
   <p><a href="entrar.php">Entrar no painel</a></p>
 <?php else: ?>

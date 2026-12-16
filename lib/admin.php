@@ -5,7 +5,7 @@
 // cabecalho do nucleo) fica em lib/admin_tela.php.
 //
 // Enderecos: num admin com as pastas conta/ e usuarios/ ao lado da pasta do painel (ex.:
-// admin.engdesk.pro/conta/), as telas do nucleo moram la. O index.php de cada pasta so define
+// admin.exemplo.com.br/conta/), as telas do nucleo moram la. O index.php de cada pasta so define
 // TRACK_BASE (o caminho ate a pasta do painel, ex.: '../utm/') e inclui a tela daqui. Sem essas
 // pastas (painel avulso), elas ficam no proprio painel: conta.php e usuarios.php.
 

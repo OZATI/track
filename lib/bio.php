@@ -1,7 +1,7 @@
 <?php
 // Painel da Bio (modulo do track): os links e os textos da pagina de links da bio do Instagram,
 // com as visitas e os cliques de cada link. A tela e bio.php; a pagina publica fica no site e
-// chama bio_dados() para desenhar no visual dela (ex.: engdesk/bio/index.php).
+// chama bio_dados() para desenhar no visual dela (ex.: meu-site/bio/index.php).
 //
 // - Link do proprio site ganha as etiquetas da bio (organico / instagram-bio / bio / <slug>):
 //   a venda que vier dali aparece como organica da bio no painel e na UTMify.
@@ -202,7 +202,7 @@ function bio_whatsapp_url(string $numero, string $msg): string
 }
 
 // Endereco final do link: o do proprio site ganha as etiquetas da bio (sem apagar as que ele ja
-// tem); os de fora ficam como estao. $dominio: o do site (ex.: engdesk.pro)
+// tem); os de fora ficam como estao. $dominio: o do site (ex.: exemplo.com.br)
 function bio_url_final(string $url, string $slug, string $dominio): string
 {
     $proprio = $url !== '' && ($url[0] === '/'
