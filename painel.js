@@ -1239,11 +1239,15 @@
   var esconderDados = function (raiz, op, apelidos) {
     var nomes = Object.keys(apelidos).filter(function (n) { return n.length > 1; }).sort(function (a, b) { return b.length - a.length; });
     var reNomes = op.produtos && nomes.length ? new RegExp(nomes.map(function (n) { return n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|'), 'g') : null;
-    var reValor = op.valores ? /R\$\s?-?\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?/g : null;
+    // Reais e as moedas das vendas da Stripe (simbolo ou codigo de tres letras)
+    var reValor = op.valores ? /(?:R\$|US\$|€|£)\s?-?\d{1,3}(?:\.\d{3})*(?:,\d{1,3})?|\b[A-Z]{3}\s-?\d{1,3}(?:\.\d{3})*,\d{2,3}|\b(?:BIF|CLP|DJF|GNF|JPY|KMF|KRW|MGA|PYG|RWF|VND|VUV|XAF|XOF|XPF)\s-?\d{1,3}(?:\.\d{3})*/g : null;
+    if (op.produtos) {
+      Array.prototype.forEach.call(raiz.querySelectorAll('[data-produto-privado]'), function (el) { el.textContent = 'Produto'; });
+    }
     if (!reNomes && !reValor) { return; }
     var trocar = function (t) {
       if (reNomes) { t = t.replace(reNomes, function (m) { return apelidos[m] || m; }); }
-      return reValor ? t.replace(reValor, 'R$ •••') : t;
+      return reValor ? t.replace(reValor, function (m) { return m.match(/^[^\d-]+/)[0].trim() + ' •••'; }) : t;
     };
     var andar = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT, null);
     var textos = [];

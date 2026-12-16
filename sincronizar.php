@@ -10,6 +10,8 @@
 
 require __DIR__ . '/lib/util.php';
 require_once __DIR__ . '/lib/kiwify_sync.php';
+require_once __DIR__ . '/lib/stripe_sync.php';
+require_once __DIR__ . '/lib/push.php';
 require_once __DIR__ . '/lib/meta_sync.php';
 require_once __DIR__ . '/lib/instagram_sync.php';
 require_once __DIR__ . '/lib/ga4_sync.php';
@@ -63,6 +65,11 @@ if ($json) {
         $resposta['ok'] = $resposta['ok'] && ($r['ok'] || !empty($r['ocupado']));
         $resposta['atualizadas'] += $r['ok'] ? 1 : 0;
     }
+    if (stripe_sync_vencida()) {
+        $r = stripe_sincronizar();
+        $resposta['buscou'] = true;
+        $resposta['atualizadas'] += $r['ok'] ? 1 : 0; // o erro aparece em Integracoes > Stripe
+    }
     // GA4 (conferencia em ga4.php): de hora em hora. Nao recarrega a tela nem vira erro nela: o
     // GA4 so aparece em ga4.php, que mostra o erro da ultima busca
     if (ga4_sync_vencida()) {
@@ -93,6 +100,11 @@ if (dentro_do_limite('sincronizar:' . ip_conexao(), 30, 600)) {
         'meta' => function () {
             if (meta_api_chave() && time() - (int)(ajuste('meta_sync_tentativa') ?? 0) >= 60) {
                 meta_sincronizar();
+            }
+        },
+        'stripe' => function () {
+            if (stripe_contas() && time() - (int)(ajuste('stripe_sync_tentativa') ?? 0) >= 60) {
+                stripe_sincronizar();
             }
         },
         'instagram' => function () {

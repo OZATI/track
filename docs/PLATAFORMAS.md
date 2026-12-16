@@ -157,8 +157,9 @@ Ligado em 04/11/2026 no primeiro site. Não passa pelo conector nem pela tela de
 | Exigência | Onde |
 |---|---|
 | Chaves fora da pasta pública | `track-dados/config.php` (`lib/config.php`), bloqueada no `.htaccess` |
-| Só o necessário de cada pessoa | Vendas sem nome, e-mail, telefone ou CPF (`kiwify.php`); IP parcial nos visitantes |
+| Só o necessário de cada pessoa | Vendas sem nome, e-mail, telefone ou CPF (`kiwify.php`, `lib/stripe.php`); IP parcial nos visitantes |
 | Proteção contra bloqueio das APIs | Limite por minuto e pausa automática (`lib/meta_api.php`, `lib/kiwify_api.php`, `lib/ga4_api.php`) |
+| Stripe só para leitura | Webhook com assinatura conferida por conta (`stripe.php`); a chave da API é restrita (`rk_`) e o painel só faz GET (`lib/stripe_sync.php`) |
 | Edição só com confirmação e histórico | `lib/gestor_editar.php`, `meta_alteracoes` |
 | Desconectar | Remover token em cada tela de Integrações (a revogação na plataforma vem com o conector) |
 | Retenção | `dias_retencao` na instalação (padrão 90 dias) |

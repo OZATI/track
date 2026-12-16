@@ -16,6 +16,7 @@ require_once __DIR__ . '/lib/kiwify_sync.php';
 require_once __DIR__ . '/lib/meta_sync.php';
 require_once __DIR__ . '/lib/instagram_sync.php';
 require_once __DIR__ . '/lib/ga4_sync.php';
+require_once __DIR__ . '/lib/stripe_sync.php';
 require_once __DIR__ . '/lib/push.php';
 require_once __DIR__ . '/lib/orcamento.php';
 require_once __DIR__ . '/lib/historico.php';
@@ -33,7 +34,7 @@ foreach ($argv as $a) {
     }
 }
 $feito = [];
-foreach ([['kiwify', 'kiwify_sync_vencida', 'kiwify_sincronizar'], ['meta', 'meta_sync_vencida', 'meta_sincronizar'], ['instagram', 'ig_sync_vencida', 'ig_sincronizar'], ['ga4', 'ga4_sync_vencida', 'ga4_sincronizar']] as [$nome, $vencida, $buscar]) {
+foreach ([['kiwify', 'kiwify_sync_vencida', 'kiwify_sincronizar'], ['meta', 'meta_sync_vencida', 'meta_sincronizar'], ['instagram', 'ig_sync_vencida', 'ig_sincronizar'], ['ga4', 'ga4_sync_vencida', 'ga4_sincronizar'], ['stripe', 'stripe_sync_vencida', 'stripe_sincronizar']] as [$nome, $vencida, $buscar]) {
     try {
         if ($forcada === null && $vencida()) {
             $r = $buscar();

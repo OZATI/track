@@ -1,6 +1,6 @@
 /*
  * Painel de rastreio (OZATI/track): manda os eventos da pagina para o painel e liga a
- * venda da Kiwify ao visitante.
+ * venda da Kiwify ou da Stripe ao visitante.
  *
  * Cada site tem um modo, escolhido no painel (Configuracoes > Cookies e aceite):
  * - "Espera o Aceitar" (todo site novo): nada e medido antes do aceite (LGPD). Sem ele o t.js
@@ -31,7 +31,9 @@
  * - Elemento com data-trk-secao="nome": Secao, uma vez por carregamento, quando a pessoa rola ate ele.
  * - Poe sck=trk_<visitante> no link do checkout: a Kiwify devolve o sck na venda, e o
  *   painel liga a compra a quem clicou. A pagina precisa ter o script da UTMify com
- *   data-utmify-prevent-xcod-sck, para a UTMify nao sobrescrever o sck.
+ *   data-utmify-prevent-xcod-sck, para a UTMify nao sobrescrever o sck. sck que ja vem
+ *   preenchido por outro (parceiro, afiliado) nao e trocado.
+ * - Nos links buy.stripe.com, o mesmo em client_reference_id, que a Stripe devolve na venda.
  * - Nao manda nada para Meta, Google ou UTMify. So para o painel.
  */
 (function () {
@@ -71,29 +73,41 @@
   }
 
   function ehCheckout(a) {
-    var href = a.getAttribute('href') || '';
-    return a.classList.contains('js-checkout') || href.indexOf('pay.kiwify.com.br') !== -1;
+    if (a.classList.contains('js-checkout')) return true;
+    // Pelo dominio inteiro: o endereco de outro site pode conter o nome do checkout
+    try {
+      var h = new URL(a.href).hostname;
+      return h === 'pay.kiwify.com.br' || h === 'buy.stripe.com';
+    } catch (e) { return false; }
+  }
+  // Parametro do identificador: o link de pagamento da Stripe devolve client_reference_id; a Kiwify, sck
+  function parametro(u) {
+    return u.hostname === 'buy.stripe.com' ? 'client_reference_id' : 'sck';
   }
   function checkouts(fazer) {
     Array.prototype.forEach.call(document.querySelectorAll('a'), function (a) { if (ehCheckout(a)) fazer(a); });
   }
 
-  // O identificador vai no sck do link da Kiwify. Roda depois do script de atribuicao
+  // O identificador vai no link do checkout (sck na Kiwify, client_reference_id na Stripe), e so
+  // em campo vazio ou ja nosso: sck de parceiro fica. Roda depois do script de atribuicao
   // da pagina (que remonta o link no clique), por isso escuta no document.
   function marcar(a) {
     if (!medindo() || !vid) return;
     try {
-      var u = new URL(a.href);
-      u.searchParams.set('sck', 'trk_' + vid);
+      var u = new URL(a.href), p = parametro(u), atual = u.searchParams.get(p);
+      // A Stripe e coisa nova: so com o Aceitar, mesmo no site que mede sem esperar
+      if (p === 'client_reference_id' && !aceitou) return;
+      if (atual && atual.indexOf('trk_') !== 0) return;
+      u.searchParams.set(p, 'trk_' + vid);
       a.href = u.toString();
     } catch (e) {}
   }
-  // Na retirada do aceite: tira so o sck que o painel pos
+  // Na retirada do aceite: tira so o que o painel pos
   function desmarcar(a) {
     try {
-      var u = new URL(a.href);
-      if ((u.searchParams.get('sck') || '').indexOf('trk_') !== 0) return;
-      u.searchParams.delete('sck');
+      var u = new URL(a.href), p = parametro(u);
+      if ((u.searchParams.get(p) || '').indexOf('trk_') !== 0) return;
+      u.searchParams.delete(p);
       a.href = u.toString();
     } catch (e) {}
   }
@@ -189,7 +203,7 @@
       // O que esperava a resposta do modo veio antes do aceite: descartado
       fila = null;
       try { localStorage.removeItem(RECUSA); } catch (e) {}
-      if (jaMedia) { observar(); return; }
+      if (jaMedia) { checkouts(marcar); observar(); return; }
       geracao++;
       vid = guardado();
       enviar('PageView');
